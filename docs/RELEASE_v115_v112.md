@@ -59,6 +59,13 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
   (stock ColorOS 17 Global, Google GKI build `ab15863337`).
 - CN value (`…-g9bc34d5b0c79-abogki537459655-4k`) is documented in the input.
 
+### Build fix
+- **SUSFS v2.4.0 does not compile with SUSFS logging off** (upstream bug from
+  `5000d11`: the new rate‑limited log macros have no "logging off" version). We
+  keep logging off to save battery, so the workflows add the two missing no‑op
+  defines. Guarded: it does nothing once upstream fixes it. Result is in
+  `_ox_debug/susfs-logmacro-repair.txt`.
+
 ### Housekeeping
 - Removed the leftover `Build KSUN.yml` (archived copy stays in
   `docs/deprecated/`) and the empty `.github/assets/Test.txt`.
