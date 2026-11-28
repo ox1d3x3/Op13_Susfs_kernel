@@ -1,0 +1,75 @@
+# OP13 GKI Kernel — BakaSU v112 · SukiSU Nova v115
+
+Daily‑driver **Linux 6.6.118 GKI 2.0** kernel for the **OnePlus 13** (`sun` /
+`SM8750`), built for **ColorOS 17 (Android 17)**. Default identity is now
+**ColorOS 17 Global** (`CPH2653_17.0.0.102 EX01`); the CN value is one input away.
+
+> ⚠️ Flashing kernels can bootloop or soft‑brick a device. Back up `boot` /
+> `init_boot` first. See the README "Safety first" section before flashing.
+
+## Pick your build
+
+| Lane | Workflow | Driver | SUSFS | Manager APK |
+|---|---|---|---|---|
+| **BakaSU v112** (recommended) | `Build_ReSukiSU.yml` | BakaSU `main` @ `4ca505a` | `c7f303f` (v2.4.0) | a **current** BakaSU manager (UAPI 6) |
+| **SukiSU Nova v115** | `Build SukiSU_Ultra.yml` | SukiSU‑Nova `builtin` @ `4bec532` | `c7f303f` (v2.4.0) | **SukiSU Nova v3.0.0+** (`com.sukisu.nova`) |
+
+Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
+`a5b57f1`, AnyKernel3 `020dfec`, toolchain CCTV18 Clang 18 `r510928`.
+
+## What's new since BakaSU v111 / SukiSU v114
+
+### SUSFS v2.4.0 (both lanes)
+- **Priority‑UID filter** (new, enabled): hides chosen app UIDs from
+  `getpriority` / `setpriority` / `ioprio_get` / `ioprio_set` — another way
+  detectors probed for root apps.
+- **sus_path UID filter** (new): per‑UID control of path hiding.
+- **SELinux hiding rebuilt** on upstream KernelSU code, plus fixes
+  (`inode_setxattr` hooks, full‑tuple comparison, rate‑limited logging).
+- Upstream rebased SUSFS onto 6.6.143; verified to apply to our 6.6.118 source
+  with only the known, handled `task_mmu.c` hunk.
+- Both lanes use the same SUSFS again (v114 needed an older SUSFS pin for SukiSU).
+
+### BakaSU v112
+- Driver `4ca505a` (2026‑11‑28): synced with SUSFS v2.4.0, dedicated SUSFS
+  SELinux‑hide path that also closes an avd‑seqno detection point SUSFS leaves
+  (BakaSU `2b558ca`), SELinux generation‑tracking and policy fixes, module
+  preinit + hot‑install support.
+- **SELinux hiding now comes from SUSFS's hooks via BakaSU's SUSFS path** — the
+  combination BakaSU supports upstream (it removed its "wait for SUSFS" block)
+  and the one CCTV18's own 6.6.118 builder ships. The build log is checked to
+  confirm BakaSU actually picked up the SUSFS hook.
+- **Manager:** BakaSU moved to **UAPI 6**. Update to a current BakaSU manager
+  build; older ones show root as unavailable.
+
+### SukiSU Nova v115 (formerly SukiSU Ultra)
+- **SukiSU Ultra was renamed SukiSU Nova upstream** (2026‑11‑16): new repo,
+  new manager package `com.sukisu.nova`, versions restart at **v3.0.0**.
+- Driver `builtin` @ `4bec532`: UAPI 6, SELinux‑hide fixes, mount_hide crash fix,
+  priority‑UID filter support, KPM bridge rework.
+- **Manager: SukiSU Nova v3.0.0+.** The old SukiSU Ultra v4.x managers
+  (`com.sukisu.ultra`) do not work with this kernel. Install Nova, uninstall the
+  old manager.
+- Driver version is now taken from the driver's own Makefile (the v114 "force
+  40900" trick for the old v4.2.0 manager is gone).
+- Early manager scan at post‑fs‑data (fixes "Failed to grant Root!") is kept.
+
+### ColorOS 17 Global identity
+- Default `uname -r`: `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k`
+  (stock ColorOS 17 Global, Google GKI build `ab15863337`).
+- CN value (`…-g9bc34d5b0c79-abogki537459655-4k`) is documented in the input.
+
+### Housekeeping
+- Removed the leftover `Build KSUN.yml` (archived copy stays in
+  `docs/deprecated/`) and the empty `.github/assets/Test.txt`.
+- AnyKernel3 deliberately kept at `020dfec`: newer commits only swap in a
+  **beta** magiskboot, with no benefit for this device.
+
+## After flashing — check
+- `uname -r` ends in `-ab15863337-4k` (Global) with no `+`
+- the manager shows root as available (UAPI match)
+- `su` works from Termux/adb and App Profile saves
+- your SUSFS userspace (module / `ksu_susfs`) is one built for **SUSFS v2.4.0**
+- in the build artifact: `_ox_debug/pairing.txt` = `pairing: OK`,
+  `susfs-config-audit.txt` all `OK`, `cve-status.txt` / `sec-posix-timers.txt`
+  = applied
