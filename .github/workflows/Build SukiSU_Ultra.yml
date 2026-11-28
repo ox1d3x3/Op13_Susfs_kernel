@@ -1,4 +1,4 @@
-name: OP13 SukiSU Ultra
+name: OP13 SukiSU Nova (formerly SukiSU Ultra)
 
 env:
   TZ: Asia/Shanghai
@@ -12,13 +12,15 @@ env:
   CCTV18_KERNEL_REF: oneplus/sm8750_b_16.0.0_oneplus_13_6.6.118
   CCTV18_TOOLCHAIN_RELEASE: LLVM-Clang18-r510928
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_sukisu_cctv18
-  # v114 pins (reproducible build).
-  CCTV18_ASSETS_REF: "21db9e7d547ca625bd5aa734fb5dfc8b94ea48ef"
+  # v115 pins (reproducible build).
+  CCTV18_ASSETS_REF: "1f68e2c058416a79dcdc5f5052000d8b7d3e7d36"
   CCTV18_KERNEL_COMMIT: "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   # Flasher (AnyKernel3) branding -- matches the release template.
-  OX_ROOT_DISPLAY_NAME: "SukiSU Ultra"
-  OX_ROOT_CREDIT: "@SukiSU-Ultra"
-  SUKISU_SETUP_REF: "2d1de629d4204d25cc0c8927b959d9135d9781f4"
+  # v115: SukiSU Ultra was renamed SukiSU Nova upstream (2026-11-16): new repo
+  # SukiSU-Nova/SukiSU-Nova, manager package com.sukisu.nova, versions reset to v3.x.
+  OX_ROOT_DISPLAY_NAME: "SukiSU Nova"
+  OX_ROOT_CREDIT: "@SukiSU-Nova"
+  SUKISU_SETUP_REF: "4bec532dd447e2852aa8932afa768255350c103a"
   AK3_REF: "020dfeccf9d7e962a48400fc94d3e451df92eead"
   CCACHE_MAXSIZE: 8G
 
@@ -32,10 +34,10 @@ on:
         options: [stock_daily, stock_plus, minimal_safe, debug_only]
         default: stock_daily
       sukisu_ref:
-        description: "SukiSU Ultra ref. MUST BE PAIRED WITH susfs_ref AND with the manager APK. v114 DEFAULT 2d1de62 = builtin branch (2026-10-12): no_su generation, defines ksu_install_su_fd(). Builds only with the pkg_observer repair (upstream c895920 uses an undefined TRACK_THRONE_FORCE_SYNCHRONOUS; still unfixed at builtin 0af2cf9c). Pair with susfs_ref 2919a9a. MANAGER: use SukiSU v4.2.0 (SukiSU_v4.2.0_40900_releases.apk). Do NOT install v4.2.1 (40994): it requires kernel UAPI 5 and the builtin branch reports UAPI 2, so v4.2.1 treats root as unavailable. Driver is made to report 40900 (GITHUB_COMMITS=3715)."
+        description: "SukiSU Nova ref (builtin branch; formerly SukiSU Ultra). MUST BE PAIRED WITH susfs_ref AND with the manager APK. v115 DEFAULT 4bec532 = builtin 2026-11-16: UAPI 6, own context_struct_compute_av lookup and susfs_is_sid_equal (so the SUSFS 2919a9a pin is no longer needed), priority-UID filter support. MANAGER: SukiSU Nova v3.0.0+ (package com.sukisu.nova); the old SukiSU Ultra v4.x managers (com.sukisu.ultra) do NOT match UAPI 6. Previous: 2d1de62 + susfs 2919a9a + manager v4.2.0 (v114)."
         required: true
         type: string
-        default: "2d1de629d4204d25cc0c8927b959d9135d9781f4"
+        default: "4bec532dd447e2852aa8932afa768255350c103a"
       kpm_enable:
         description: "Enable SukiSU KPM support. Kernel support only; no random KPM modules bundled."
         required: true
@@ -53,10 +55,10 @@ on:
         options: ["On", "Off"]
         default: "On"
       susfs_ref:
-        description: "CCTV18 susfs4oki ref (oki-android15-6.6). v114 DEFAULT 2919a9a = SUSFS v2.3.0 (2026-09-26), the newest CCTV18 commit whose SELinux-hide interface matches SukiSU builtin. Do NOT use 3f6aae5 (2026-10-15) here: it removed context_struct_compute_av_fn / security_dump_masked_av_fn that SukiSU selinux_hide.c links against, so vmlinux fails with an undefined symbol (v112 CI). 3f6aae5 is used on the BakaSU lane. MUST MATCH sukisu_ref generation."
+        description: "CCTV18 susfs4oki ref (oki-android15-6.6). v115 DEFAULT c7f303f = SUSFS v2.4.0 (2026-11-15), the same SUSFS as the BakaSU lane. Nova builtin no longer links against the helpers 3f6aae5 removed, so the old 2919a9a pin is not needed. Verified to apply to the 6.6.118 source with only the known task_mmu.c reject. MUST MATCH sukisu_ref generation. Previous: 2919a9a (v114)."
         required: true
         type: string
-        default: "2919a9ad01205c21b1ce346f6fda08a979c58003"
+        default: "c7f303f504b36d25b9a2e753edde7cd927f47e4f"
       susfs_patch_policy:
         description: "strict = fail on reject; audited_cctv18 = allow known task_mmu reject only; native_cctv18 = CCTV18-style continue/audit."
         required: true
@@ -70,15 +72,15 @@ on:
         options: [inline_susfs, sukisu_auto, kprobe_test]
         default: inline_susfs
       kernel_suffix:
-        description: "Stock-like LOCALVERSION without leading dash (this is the real uname -r). Default = ColorOS 17 CN stock (PJZ110_17.0.0.103 / B110P02): android15-8-g9bc34d5b0c79-abogki537459655-4k. ColorOS 16 stock was android15-8-g93e223c276e7-abogki500782043-4k. Match the uname -r of the ROM you run."
+        description: "Stock-like LOCALVERSION without leading dash (this is the real uname -r). v115 DEFAULT = ColorOS 17 GLOBAL stock (CPH2653_17.0.0.102 EX01, Google GKI build ab15863337): android15-8-gc4127a25dcf3-ab15863337-4k. ColorOS 17 CN (PJZ110_17.0.0.103) is android15-8-g9bc34d5b0c79-abogki537459655-4k. Match the uname -r of the ROM you run."
         required: false
         type: string
-        default: "android15-8-g9bc34d5b0c79-abogki537459655-4k"
+        default: "android15-8-gc4127a25dcf3-ab15863337-4k"
       kernel_name:
         description: "Display name shown in kernel-manager apps and the flash banner (does NOT change uname -r). Customise this freely, e.g. 'OX13-SukiSU'."
         required: false
         type: string
-        default: "PJZ110 | SukiSU Ultra [Inline StockLike] + CCTV18 SUSFS (OP-OX)"
+        default: "PJZ110 | SukiSU Nova [Inline StockLike] + CCTV18 SUSFS (OP-OX)"
       optimise:
         description: "O2 is stable daily-driver default. O3 is test-only."
         required: true
@@ -346,7 +348,7 @@ jobs:
           ccache -z || true
           ccache -s || true
 
-      - name: "Integrate SukiSU Ultra (builtin, official setup.sh)"
+      - name: "Integrate SukiSU Nova (builtin, official setup.sh)"
         id: sukisu
         shell: bash
         run: |
@@ -354,17 +356,17 @@ jobs:
           cd kernel_workspace
           export PATH="$GITHUB_WORKSPACE/kernel_workspace/clang18/bin:$GITHUB_WORKSPACE/kernel_workspace/build-tools/path/linux-x86:$PATH"
 
-          echo "==> Installing SukiSU Ultra"
+          echo "==> Installing SukiSU Nova"
           requested_ref="${{ inputs.sukisu_ref }}"
           selected_ref="$requested_ref"
-          echo "Requested SukiSU Ultra ref: $requested_ref"
+          echo "Requested SukiSU Nova ref: $requested_ref"
           echo "Manual ref is required: true"
 
           if [ "$requested_ref" = "auto-susfs" ]; then
             echo "==> Resolving best available SukiSU SUSFS ref"
             selected_ref=""
             for cand in susfs-main susfs-dev susfs-test builtin main; do
-              if git ls-remote --exit-code --heads https://github.com/SukiSU-Ultra/SukiSU-Ultra.git "$cand" >/dev/null 2>&1 ||                  git ls-remote --exit-code --tags https://github.com/SukiSU-Ultra/SukiSU-Ultra.git "$cand" >/dev/null 2>&1; then
+              if git ls-remote --exit-code --heads https://github.com/SukiSU-Nova/SukiSU-Nova.git "$cand" >/dev/null 2>&1 ||                  git ls-remote --exit-code --tags https://github.com/SukiSU-Nova/SukiSU-Nova.git "$cand" >/dev/null 2>&1; then
                 selected_ref="$cand"
                 break
               fi
@@ -374,21 +376,21 @@ jobs:
               exit 1
             fi
           fi
-          echo "Selected SukiSU Ultra ref: $selected_ref" | tee ../_ox_debug/sukisu-selected-ref.txt
+          echo "Selected SukiSU Nova ref: $selected_ref" | tee ../_ox_debug/sukisu-selected-ref.txt
           echo "SUKISU_SELECTED_REF=$selected_ref" >> "$GITHUB_ENV"
           echo "selected_ref=$selected_ref" >> "$GITHUB_OUTPUT"
 
           # Use SukiSU Ultra's own setup script, then audit that it did not silently fall back.
           # This keeps the root framework clean: no KernelSU-Next/ReSukiSU glue in the SukiSU-first workflow.
           # v114: fetch setup.sh from the PINNED SukiSU commit, not main.
-          curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/${SUKISU_SETUP_REF}/kernel/setup.sh" | bash -s "$selected_ref"
+          curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/${SUKISU_SETUP_REF}/kernel/setup.sh" | bash -s "$selected_ref"
 
           if [ -d KernelSU ]; then
             KSU_TREE="KernelSU"
           elif [ -d common/drivers/kernelsu ]; then
             KSU_TREE="common/drivers/kernelsu"
           else
-            echo "::error::SukiSU Ultra tree was not found after setup."
+            echo "::error::SukiSU Nova tree was not found after setup."
             find . -maxdepth 4 -type d | sort | sed -n '1,240p'
             exit 1
           fi
@@ -460,14 +462,14 @@ jobs:
           else
             echo "==> Skipping apk_sign.patch (SukiSU has native manager signing; set OX_TRY_APK_SIGN=1 to attempt)."
           fi
-      - name: "SukiSU Ultra compile compatibility repairs"
+      - name: "SukiSU Nova compile compatibility repairs"
         shell: bash
         run: |
           set -euo pipefail
           cd kernel_workspace
           mkdir -p "$GITHUB_WORKSPACE/_ox_debug"
 
-          echo "==> Checking SukiSU Ultra sulog USER_ARG_NULL pointer compatibility"
+          echo "==> Checking SukiSU Nova sulog USER_ARG_NULL pointer compatibility"
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -634,7 +636,7 @@ jobs:
           cp -af susfs4ksu/kernel_patches/include/linux/. common/include/linux/
           cp -f "$SUSFS_PATCH" common/
 
-          echo "==> Skipping 69_hide_stuff.patch for SukiSU Ultra stable lane"
+          echo "==> Skipping 69_hide_stuff.patch for SukiSU Nova stable lane"
           echo "Reason: v77 reached final link, then failed on SELinux policy-query symbols. Keep this lane clean and compile-safe first."
 
           cd common
@@ -786,7 +788,7 @@ jobs:
             fi
           fi
 
-          echo "==> 69_hide_stuff.patch is intentionally not applied in v114 SukiSU stable lane."
+          echo "==> 69_hide_stuff.patch is intentionally not applied in v115 SukiSU Nova lane."
           echo "    SUSFS inline remains enabled; extra SELinux/map-hide policy-query patches are deferred to ReSuki/test builds."
 
 
@@ -853,8 +855,10 @@ jobs:
           # enabled). Any other pair keeps the guard, i.e. the v112
           # behaviour (hooks gated off), because only a real link proves it.
           # Env overrides: OX_SELINUX_HIDE_HOOKS=on|off (default: auto).
-          VERIFIED_SUKI="2d1de629d4204d25cc0c8927b959d9135d9781f4"
-          VERIFIED_SUSFS="2919a9ad01205c21b1ce346f6fda08a979c58003"
+          # v115: verified pair = Nova builtin 4bec532 + SUSFS v2.4.0 c7f303f
+          # (CI full vmlinux link). Previous verified pair: 2d1de62 + 2919a9a (v114).
+          VERIFIED_SUKI="4bec532dd447e2852aa8932afa768255350c103a"
+          VERIFIED_SUSFS="c7f303f504b36d25b9a2e753edde7cd927f47e4f"
           got_suki="$(git -C "$GITHUB_WORKSPACE/kernel_workspace/KernelSU" rev-parse HEAD 2>/dev/null || echo unknown)"
           got_susfs="$(git -C "$GITHUB_WORKSPACE/kernel_workspace/susfs4ksu" rev-parse HEAD 2>/dev/null || echo unknown)"
           mode="${OX_SELINUX_HIDE_HOOKS:-auto}"
@@ -1058,7 +1062,7 @@ jobs:
           set_n() { scripts/config --file "$cfg" -d "$(cfg_sym "$1")" || true; }
           set_str() { scripts/config --file "$cfg" --set-str "$(cfg_sym "$1")" "$2" || true; }
 
-          echo "==> Applying v114 SukiSU Ultra daily-driver config profile: ${{ inputs.profile }}"
+          echo "==> Applying v115 SukiSU Nova daily-driver config profile: ${{ inputs.profile }}"
           set_y CONFIG_KSU
           set_y CONFIG_KSU_MANUAL_SU
 
@@ -1130,7 +1134,8 @@ jobs:
               CONFIG_KSU_SUSFS_SPOOF_UNAME \
               CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
               CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
-              CONFIG_KSU_SUSFS_OPEN_REDIRECT; do
+              CONFIG_KSU_SUSFS_OPEN_REDIRECT \
+              CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
               set_y "$opt"
             done
             # Battery/performance: SUSFS kernel logging is pure overhead on a daily
@@ -1358,7 +1363,8 @@ jobs:
             for s in CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
                      CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SUS_MAP \
                      CONFIG_KSU_SUSFS_SPOOF_UNAME CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-                     CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS CONFIG_KSU_SUSFS_OPEN_REDIRECT; do
+                     CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS CONFIG_KSU_SUSFS_OPEN_REDIRECT \
+                     CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
               if grep -q "^${s}=y" out/.config; then
                 echo "  OK       ${s}=y"
               else
@@ -1399,33 +1405,26 @@ jobs:
 
           MAKE_ARGS=(O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang")
           echo "==> Building Image"
-          # ---- v114: report a driver version that matches the manager APK ----
-          # SukiSU's kernel/Kbuild computes the driver version from a LIVE
-          # api.github.com commit count on `main`:
-          #     KSU_VERSION := VERSION_BASE(40000) + LOCAL_COUNT - VERSION_OFFSET(2815)
-          # When that curl is used, the number climbs on every upstream push,
-          # regardless of which commit we actually build -- so the manager shows a
-          # PERMANENT "driver version mismatch", App Profile writes are rejected, and
-          # root effectively stops working. That is the failure this pins out.
-          #
-          # The number is set purely by the commit count passed as GITHUB_COMMITS on
-          # the make line; it is INDEPENDENT of the source commit we compile. So we
-          # can build the newest compile-verified driver (v114: builtin 2d1de62) AND
-          # report the exact version the current manager APK expects.
-          #
-          # Current release: SukiSU_v4.2.0_40900_releases.apk -> version code 40900.
-          #     40900 = 40000 + LOCAL_COUNT - 2815  ->  LOCAL_COUNT = 3715
-          # So GITHUB_COMMITS=3715 makes the driver report 40900 == v4.2.0 manager.
-          # v114: verified ABI-compatible with 2d1de62: every KSU_IOCTL_* number is
-          # unchanged vs the v4.2.0 tag and uapi/app_profile.h is byte-identical, so
-          # only the version number needed fixing (sandbox build printed 40900).
-          #
-          # If you install a DIFFERENT manager APK, set SUKISU_VERSION_COMMITS so that
-          # 40000 + N - 2815 equals that APK's version code (shown in its filename),
-          # e.g. v4.1.3 (40796) -> N=3611.
-          SUKISU_VERSION_COMMITS="${SUKISU_VERSION_COMMITS:-3715}"
-          REPORTED_VER="$((40000 + SUKISU_VERSION_COMMITS - 2815))"
-          echo "==> Pinning SukiSU driver version to $REPORTED_VER (install the matching manager APK; 40900 = v4.2.0)."
+          # ---- v115: deterministic driver version (SukiSU Nova) ----
+          # The driver Makefile computes KSU_VERSION = VERSION_BASE + LOCAL_COUNT -
+          # VERSION_OFFSET, where LOCAL_COUNT is a LIVE api.github.com commit count of
+          # `main` unless GITHUB_COMMITS is passed. Passing it keeps the build
+          # reproducible. Nova's manager does not gate on this number (its
+          # MINIMAL_SUPPORTED_KERNEL is unused); it requires kernel UAPI == manager
+          # UAPI (6) and a full version string >= v3.0.0. v114 forced 40900 for the
+          # old v4.2.0 manager; that is gone. Default 4008 = Nova main commit count
+          # at the pinned builtin (2026-11-17). BASE/OFFSET are read from the
+          # driver's own Makefile, so the printed number is what the kernel reports.
+          SUKISU_VERSION_COMMITS="${SUKISU_VERSION_COMMITS:-4008}"
+          KMK="$GITHUB_WORKSPACE/kernel_workspace/KernelSU/kernel/Makefile"
+          VB="$(sed -nE 's/^VERSION_BASE[[:space:]]*:=[[:space:]]*([0-9]+).*/\1/p' "$KMK" | head -n1)"
+          VO="$(sed -nE 's/^VERSION_OFFSET[[:space:]]*:=[[:space:]]*([0-9]+).*/\1/p' "$KMK" | head -n1)"
+          if [ -n "$VB" ] && [ -n "$VO" ]; then
+            REPORTED_VER="$((VB + SUKISU_VERSION_COMMITS - VO))"
+          else
+            REPORTED_VER="unknown (VERSION_BASE/OFFSET not found)"
+          fi
+          echo "==> SukiSU Nova driver version: $REPORTED_VER (GITHUB_COMMITS=$SUKISU_VERSION_COMMITS). Manager: SukiSU Nova v3.0.0+ (com.sukisu.nova), UAPI 6." | tee "$GITHUB_WORKSPACE/_ox_debug/sukisu-version.txt"
           MAKE_ARGS+=("GITHUB_COMMITS=$SUKISU_VERSION_COMMITS")
 
           make -j"$(nproc --all)" "${MAKE_ARGS[@]}" Image 2>&1 | tee "$GITHUB_WORKSPACE/_ox_debug/build.log"
@@ -1437,8 +1436,8 @@ jobs:
             exit 1
           fi
 
-          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114"
-          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114.sha256"
+          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115"
+          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115.sha256"
 
           uts="unknown"
           if [ -f out/include/generated/utsrelease.h ]; then
@@ -1493,7 +1492,7 @@ jobs:
           RAMFIXSVC
           chmod 0755 ak3_work/ramfix/service.sh
           rm -rf ak3_work/.git ak3_work/.github ak3_work/README.md || true
-          cp -f artifacts/Image_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114 ak3_work/Image
+          cp -f artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115 ak3_work/Image
 
           cat > ak3_work/anykernel.sh <<'AK3'
           ### AnyKernel3 Ramdisk Mod Script
@@ -1637,11 +1636,11 @@ jobs:
           chmod 0755 ak3_work/anykernel.sh
 
           cat > ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt <<EOF
-          OX1D3X3 OP13 SukiSU Ultra + CCTV18 INLINE SUSFS v114
+          OX1D3X3 OP13 SukiSU Nova + CCTV18 INLINE SUSFS v115
           Device: OnePlus 13 / sun / PJZ110
           Kernel source: cctv18/android_kernel_common_oneplus_sm8750 @ ${{ env.CCTV18_KERNEL_REF }}
           Build assets: cctv18/oppo_oplus_realme_sm8750
-          Root: SukiSU Ultra via official setup.sh, requested=${{ inputs.sukisu_ref }}, selected=${SUKISU_SELECTED_REF:-unknown}
+          Root: SukiSU Nova via official setup.sh, requested=${{ inputs.sukisu_ref }}, selected=${SUKISU_SELECTED_REF:-unknown}
           SUSFS: cctv18/susfs4oki only, ref=${{ inputs.susfs_ref }}
           SUSFS patch policy: ${{ inputs.susfs_patch_policy }}
           WildKernels SUSFS patch tree: NOT USED
@@ -1656,7 +1655,7 @@ jobs:
           EOF
           sed -i 's/^          //' ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt
 
-          zip_name="AK3_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114_${{ github.run_number }}_FLASH_THIS.zip"
+          zip_name="AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_v115_${{ github.run_number }}_FLASH_THIS.zip"
           ( cd ak3_work && zip -r9 "../artifacts/$zip_name" . >/dev/null )
           sha256sum "artifacts/$zip_name" | tee "artifacts/$zip_name.sha256"
 
@@ -1685,10 +1684,10 @@ jobs:
           set -euo pipefail
           mkdir -p _ox_debug artifacts
           {
-            echo "Workflow: OP13 SukiSU Ultra"
+            echo "Workflow: OP13 SukiSU Nova"
             echo "Profile: ${{ inputs.profile }}"
-            echo "SukiSU Ultra requested ref: ${{ inputs.sukisu_ref }}"
-            echo "SukiSU Ultra selected ref: ${SUKISU_SELECTED_REF:-unknown}"
+            echo "SukiSU Nova requested ref: ${{ inputs.sukisu_ref }}"
+            echo "SukiSU Nova selected ref: ${SUKISU_SELECTED_REF:-unknown}"
             echo "SUSFS enabled: ${{ inputs.SUSFS }}"
             echo "SUSFS ref: ${{ inputs.susfs_ref }}"
             echo "SUSFS patch policy: ${{ inputs.susfs_patch_policy }}"
@@ -1723,7 +1722,7 @@ jobs:
 
           if [ -f "$GITHUB_STEP_SUMMARY" ]; then
             {
-              echo "# OP13 SukiSU Ultra + CCTV18 Inline StockLike Daily v114"
+              echo "# OP13 SukiSU Nova + CCTV18 Inline StockLike Daily v115"
               echo ""
               echo "## Verdict"
               echo "- Main flashable zip uses fixed AnyKernel3 OP13 boot detection."
@@ -1740,7 +1739,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v114-${{ github.run_number }}
+          name: OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v115-${{ github.run_number }}
           path: |
             artifacts/**
             _ox_debug/**
@@ -1753,14 +1752,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -s artifacts/Image_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114 ]; then
-            echo "::error::Build failed before producing Image. Download OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v114 debug artifact."
+          if [ ! -s artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115 ]; then
+            echo "::error::Build failed before producing Image. Download OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v115 debug artifact."
             exit 1
           fi
-          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_SukiSUUltra_CCTV18_inline_stocklike_v114_*_FLASH_THIS.zip >/dev/null 2>&1; then
+          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_v115_*_FLASH_THIS.zip >/dev/null 2>&1; then
             echo "::error::Image built but AnyKernel3 flashable ZIP was not produced."
             exit 1
           fi
-          echo "✅ OP13 SukiSU Ultra + CCTV18-only SUSFS inline stock-like daily-driver build completed."
+          echo "✅ OP13 SukiSU Nova + CCTV18-only SUSFS inline stock-like daily-driver build completed."
           echo "✅ Fixed AnyKernel3 boot partition detection: BLOCK=boot, IS_SLOT_DEVICE=auto, SLOT_SELECT=active."
           echo "✅ No WildKernels/TheWildJames SUSFS patch tree was used."
