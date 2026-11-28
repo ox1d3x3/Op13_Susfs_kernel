@@ -59,6 +59,19 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
   (stock ColorOS 17 Global, Google GKI build `ab15863337`).
 - CN value (`…-g9bc34d5b0c79-abogki537459655-4k`) is documented in the input.
 
+### ZRAM default is now really LZ4
+- Every earlier build defaulted ZRAM to **lzo-rle** in the kernel, even though the
+  workflow asked for LZ4: this kernel picks the default from a Kconfig *choice*,
+  and the workflow only set the derived string, which `olddefconfig` overwrote.
+  v112/v115 select the choice entry and the build now checks the final value
+  (`_ox_debug/zram-default-comp.txt`). Runtime changes via X1 Kernel Manager work
+  as before.
+
+### Correction: NTSYNC was never built
+- Earlier notes listed NTSYNC as "On". It does not exist in this 6.6.118 source
+  (it arrived in Linux 6.14), so the option was silently dropped in every build.
+  It is no longer claimed.
+
 ### Build fix
 - **SUSFS v2.4.0 does not compile with SUSFS logging off** (upstream bug from
   `5000d11`: the new rate‑limited log macros have no "logging off" version). We

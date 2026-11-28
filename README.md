@@ -167,7 +167,7 @@ Each run uploads one artifact containing:
 - **Stock‑mimic identity** — `uname -r` matches ColorOS 17 Global exactly (no
   trailing `+`), and `/proc/version` reports the stock `kleaf@build-host`
 - **ADIOS** I/O scheduler (set as default), **Re:Kernel**, **Baseband‑Guard** LSM
-- **ZRAM** with LZ4 / LZ4HC / ZSTD, **TCP BBR**, **NTSYNC**, netfilter extras
+- **ZRAM** with LZ4 / LZ4HC / ZSTD (kernel default: **LZ4**), **TCP BBR**, netfilter extras
 - **Security fixes** on top of CCTV18's source: CVE‑2026‑43499 (rtmutex) and the
   6.6‑stable posix‑cpu‑timers use‑after‑free fix
 - **KPM** support on the SukiSU Nova lane (kernel support only — no modules bundled)

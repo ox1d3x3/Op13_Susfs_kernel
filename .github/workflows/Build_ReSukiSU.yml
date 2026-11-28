@@ -1072,6 +1072,16 @@ jobs:
             set_y CONFIG_ZRAM_WRITEBACK
             set_y CONFIG_ZRAM_MULTI_COMP
             set_str CONFIG_ZRAM_DEF_COMP "${{ inputs.zram_comp }}"
+            # v112: ZRAM_DEF_COMP is DERIVED from a Kconfig choice
+            # (ZRAM_DEF_COMP_LZORLE / _LZ4 / _ZSTD ...); setting the string alone is
+            # overwritten by olddefconfig, so every build up to v111/v114 defaulted to
+            # lzo-rle. Select the matching choice entry instead (verified below).
+            for c in LZORLE ZSTD LZ4 LZO LZ4HC 842; do set_n "CONFIG_ZRAM_DEF_COMP_$c"; done
+            case "${{ inputs.zram_comp }}" in
+              lz4)     set_y CONFIG_ZRAM_DEF_COMP_LZ4 ;;
+              zstd)    set_y CONFIG_ZRAM_DEF_COMP_ZSTD ;;
+              lzo-rle) set_y CONFIG_ZRAM_DEF_COMP_LZORLE ;;
+            esac
           fi
 
           if [ "${{ inputs.proxy == 'On' }}" = "true" ]; then
@@ -1216,6 +1226,16 @@ jobs:
 
           if [ "${{ inputs.kpm_enable }}" = "true" ] && ! grep -q '^CONFIG_KPM=y' out/.config; then
             echo "==> Note: KPM was requested but ReSukiSU has no kernel-side KPM (CONFIG_KPM absent by design). Continuing without KPM; this is expected on ReSukiSU."
+          fi
+
+          # v112: verify the kernel's default ZRAM compressor really is the requested one.
+          if [ "${{ inputs.zram_module }}" = "On" ]; then
+            want="${{ inputs.zram_comp }}"
+            got="$(sed -nE 's/^CONFIG_ZRAM_DEF_COMP="(.*)"/\1/p' out/.config)"
+            echo "zram default compressor: requested=$want final=$got" | tee "$GITHUB_WORKSPACE/_ox_debug/zram-default-comp.txt"
+            if [ "$got" != "$want" ]; then
+              echo "::warning::ZRAM default compressor is '$got', not the requested '$want'."
+            fi
           fi
 
           echo "==> Final config scan"
