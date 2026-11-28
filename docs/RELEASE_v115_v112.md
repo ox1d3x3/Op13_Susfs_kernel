@@ -59,6 +59,17 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
   (stock ColorOS 17 Global, Google GKI build `ab15863337`).
 - CN value (`…-g9bc34d5b0c79-abogki537459655-4k`) is documented in the input.
 
+### Flash fix: 64-bit AnyKernel3 tools
+- The flash zip used osm0sis/AnyKernel3's **32-bit ARM** `busybox` / `magiskboot`.
+  The Snapdragon 8 Elite is **64-bit only**, so any flasher that runs the zip's
+  own tools (e.g. the SukiSU Nova manager) aborted with
+  `Busybox setup failed. Aborting...`.
+- The AnyKernel3 scripts stay on the pinned osm0sis `020dfec`; only the tool
+  binaries are now the ARM64 set CCTV18 ships for these phones
+  (`cctv18/AnyKernel3` @ `091ee58`: Magisk busybox 1.36.1.1, magiskboot, …).
+  The build fails if any tool is not AArch64; the list is in
+  `_ox_debug/ak3-tools.txt`.
+
 ### ZRAM default is now really LZ4
 - Every earlier build defaulted ZRAM to **lzo-rle** in the kernel, even though the
   workflow asked for LZ4: this kernel picks the default from a Kconfig *choice*,

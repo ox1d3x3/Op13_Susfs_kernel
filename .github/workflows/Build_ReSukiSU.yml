@@ -1342,6 +1342,43 @@ jobs:
           git -C ak3_work fetch -q --depth=1 origin "${AK3_REF}" && git -C ak3_work checkout -q FETCH_HEAD || \
             echo "::warning::Could not pin AnyKernel3 to ${AK3_REF}; using master HEAD."
           git -C ak3_work rev-parse HEAD | tee "$GITHUB_WORKSPACE/_ox_debug/anykernel3_commit.txt"
+          # ---- v112: 64-bit AnyKernel3 tools (Snapdragon 8 Elite is AArch64-only) ----
+          # osm0sis/AnyKernel3 ships 32-bit ARM busybox/magiskboot. The 8 Elite has
+          # no AArch32 support, so they cannot run on the OnePlus 13 and a flasher
+          # that uses the zip's own tools aborts with "Busybox setup failed".
+          # Keep the pinned osm0sis scripts (known-good) and replace ONLY the tool
+          # binaries with the ARM64 set CCTV18 ships for these devices (Magisk
+          # busybox 1.36.1.1 + magiskboot etc.), pinned to an exact commit. The
+          # build fails if any tool is not AArch64.
+          AK3_TOOLS_REPO="https://github.com/cctv18/AnyKernel3"
+          AK3_TOOLS_REF="091ee586e1a5d5c1c1c957d48fe7c61638d04dc4"
+          rm -rf ak3_tools64 && mkdir -p ak3_tools64
+          git -C ak3_tools64 init -q
+          git -C ak3_tools64 remote add origin "$AK3_TOOLS_REPO"
+          git -C ak3_tools64 fetch -q --depth=1 origin "$AK3_TOOLS_REF"
+          git -C ak3_tools64 checkout -q FETCH_HEAD
+          for t in busybox magiskboot magiskpolicy fec httools_static lptools_static snapshotupdater_static; do
+            [ -f "ak3_tools64/tools/$t" ] || { echo "::error::64-bit AK3 tool $t missing from $AK3_TOOLS_REPO@$AK3_TOOLS_REF"; exit 1; }
+            cp -f "ak3_tools64/tools/$t" "ak3_work/tools/$t"
+            chmod 755 "ak3_work/tools/$t"
+          done
+          rm -rf ak3_tools64
+          {
+            echo "AK3 scripts: osm0sis/AnyKernel3 @ $(git -C ak3_work rev-parse HEAD)"
+            echo "AK3 tools:   $AK3_TOOLS_REPO @ $AK3_TOOLS_REF (ARM64)"
+            for t in ak3_work/tools/*; do
+              case "$(head -c4 "$t" | od -An -c | tr -d ' ')" in
+                *177ELF*) printf '%s  %s\n' "$(file -b "$t" | cut -d, -f1-2)" "$(sha256sum "$t" | cut -c1-16)  $t" ;;
+              esac
+            done
+          } | tee "$GITHUB_WORKSPACE/_ox_debug/ak3-tools.txt"
+          bad=0
+          for t in ak3_work/tools/*; do
+            if head -c4 "$t" | grep -q "ELF"; then
+              file -b "$t" | grep -q "ARM aarch64" || { echo "::error::AK3 tool $t is not AArch64: $(file -b "$t")"; bad=1; }
+            fi
+          done
+          [ "$bad" = 0 ] || exit 1
           # --- AK3 naming-convention guard (v111) ---
           # AK3 renamed its anykernel.sh settings to UPPERCASE. We write both
           # spellings, but if upstream ever changes convention AGAIN this guard

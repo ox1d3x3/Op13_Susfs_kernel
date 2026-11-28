@@ -103,7 +103,7 @@ several times.
 | SukiSU Nova driver | `SukiSU-Nova/SukiSU-Nova` `builtin` | `4bec532` |
 | Build assets | `cctv18/oppo_oplus_realme_sm8750` | `1f68e2c` |
 | Baseband‑Guard | `cctv18/Baseband-guard` | `a5b57f1` |
-| Packaging | [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) | `020dfec` |
+| Packaging | [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) scripts + ARM64 tools from [cctv18/AnyKernel3](https://github.com/cctv18/AnyKernel3) | `020dfec` + `091ee58` |
 | Toolchain | CCTV18 prebuilt LLVM/Clang 18 (`r510928`) | release tag |
 
 > **One SUSFS for both lanes again.** SUSFS v2.4.0 was rebased upstream onto
