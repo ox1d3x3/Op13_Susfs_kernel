@@ -634,6 +634,35 @@ jobs:
 
           cp -af susfs4ksu/kernel_patches/fs/. common/fs/
           cp -af susfs4ksu/kernel_patches/include/linux/. common/include/linux/
+
+          # ---- v115: SUSFS v2.4.0 log-macro repair (upstream bug, susfs 5000d11) ----
+          # fs/susfs.c defines SUSFS_LOGI_RL / SUSFS_LOGE_RL (rate-limited logging)
+          # only inside #ifdef CONFIG_KSU_SUSFS_ENABLE_LOG; the #else branch has no
+          # no-op versions. With logging OFF (our battery default) the build fails:
+          #   fs/susfs.c: call to undeclared function 'SUSFS_LOGI_RL'
+          # CCTV18's own builder enables logging, so it never hits this. The repair
+          # adds the missing no-op defines, exactly like the existing SUSFS_LOGI /
+          # SUSFS_LOGE ones. Guarded: no-op once upstream adds them.
+          python3 - common/fs/susfs.c <<'PY'
+          import re, sys
+          p = sys.argv[1]
+          s = open(p, encoding='utf-8').read()
+          m = re.search(r'#ifdef CONFIG_KSU_SUSFS_ENABLE_LOG\n(.*?)\n#else\n(.*?)\n#endif', s, re.S)
+          out = '../_ox_debug/susfs-logmacro-repair.txt'
+          if not m:
+              print('::error::SUSFS log-macro block not found in fs/susfs.c'); sys.exit(1)
+          missing = [n for n in ('SUSFS_LOGI_RL', 'SUSFS_LOGE_RL')
+                     if n in s and ('#define ' + n) not in m.group(2)]
+          if not missing:
+              open(out, 'w').write('susfs log-macro repair: not needed\n')
+              print('susfs log-macro repair: not needed')
+          else:
+              extra = ''.join('#define %s(fmt, ...) \n' % n for n in missing)
+              s = s[:m.end(2)] + '\n' + extra.rstrip('\n') + s[m.end(2):]
+              open(p, 'w', encoding='utf-8').write(s)
+              open(out, 'w').write('susfs log-macro repair: added no-op ' + ', '.join(missing) + '\n')
+              print('susfs log-macro repair: added no-op', ', '.join(missing))
+          PY
           cp -f "$SUSFS_PATCH" common/
 
           echo "==> Skipping 69_hide_stuff.patch for SukiSU Nova stable lane"
