@@ -11,7 +11,7 @@ Daily‑driver **Linux 6.6.118 GKI 2.0** kernel for the **OnePlus 13** (`sun` /
 
 | Lane | Workflow | Driver | SUSFS | Manager APK |
 |---|---|---|---|---|
-| **BakaSU v112** (recommended) | `Build_ReSukiSU.yml` | BakaSU `main` @ `4ca505a` | `c7f303f` (v2.4.0) | a **current** BakaSU manager (UAPI 6) |
+| **BakaSU v112** (recommended) | `Build_ReSukiSU.yml` | BakaSU `main` @ `8f80c06` | `c7f303f` (v2.4.0) | a **current** BakaSU manager (UAPI 6) |
 | **SukiSU Nova v115** | `Build SukiSU_Ultra.yml` | SukiSU‑Nova `builtin` @ `4bec532` | `c7f303f` (v2.4.0) | **SukiSU Nova v3.0.0+** (`com.sukisu.nova`) |
 
 Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
@@ -58,6 +58,24 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
 - Default `uname -r`: `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k`
   (stock ColorOS 17 Global, Google GKI build `ab15863337`).
 - CN value (`…-g9bc34d5b0c79-abogki537459655-4k`) is documented in the input.
+
+### Custom recovery fix: Baseband Guard no longer blocks `recovery`
+- Baseband Guard's Kconfig turns on `BBG_BLOCK_RECOVERY` by default, which denies
+  root writes to the `recovery` partition from Android. Every build since
+  BakaSU v110 / SukiSU v113 had it, so a custom recovery such as **AERA** could
+  not be installed or updated from Android on our kernel (it worked again only
+  after flashing stock boot).
+- Now explicitly `BBG_BLOCK_RECOVERY=n` and `BBG_BLOCK_BOOT=n`; modem/baseband
+  protection is unchanged. The build fails if either block option is on
+  (`_ox_debug/bbg-config.txt`).
+- Note: AERA has no kernel of its own (`BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE`),
+  so in recovery it runs on whatever kernel is in `boot` — i.e. ours.
+
+### BakaSU 8f80c06 (2026-12-02)
+- `ksu_advance_original_types` compat layer: keeps BakaSU's SELinux-hide
+  side-channel fix effective when other kernel modules call into it.
+- Preinit runner build fix for kernels that don't export `CLANG_FLAGS` (not
+  triggered on 6.6, which exports it; taken for currency).
 
 ### Flash fix: 64-bit AnyKernel3 tools
 - The flash zip used osm0sis/AnyKernel3's **32-bit ARM** `busybox` / `magiskboot`.

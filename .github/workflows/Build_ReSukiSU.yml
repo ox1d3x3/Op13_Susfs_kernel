@@ -28,7 +28,7 @@ env:
   # Flasher (AnyKernel3) branding -- matches the release template.
   OX_ROOT_DISPLAY_NAME: "BakaSU"
   OX_ROOT_CREDIT: "@Baka-SU"
-  RESUKISU_SETUP_REF: "4ca505a878d9a3d9584417ef6b7fa443f2e516d5"
+  RESUKISU_SETUP_REF: "8f80c0678b562177ebd96ac7a5b5310e6a21cb72"
   AK3_REF: "020dfeccf9d7e962a48400fc94d3e451df92eead"
   CCACHE_MAXSIZE: 8G
 
@@ -42,10 +42,10 @@ on:
         options: [stock_daily, stock_plus, minimal_safe, debug_only]
         default: stock_daily
       resukisu_ref:
-        description: "BakaSU ref (Baka-SU/BakaSU; formerly ReSukiSU, same manager package com.resukisu.resukisu). MUST BE PAIRED WITH susfs_ref. v112 DEFAULT 4ca505a = BakaSU main 2026-11-28: UAPI 6 (needs a current BakaSU manager build), synced with SUSFS v2.4.0 (0799a67), dedicated SUSFS selinux_hide path (2b558ca), no SUSFS build gate any more. Previous: d7260ca + susfs 3f6aae5 (v111)."
+        description: "BakaSU ref (Baka-SU/BakaSU; formerly ReSukiSU, same manager package com.resukisu.resukisu). MUST BE PAIRED WITH susfs_ref. v112 DEFAULT 8f80c06 = BakaSU main 2026-12-02: UAPI 6, ksu_advance_original_types compat (keeps the selinux_hide side-channel fix effective for modules that call it), preinit-runner target-flag fix (needs a current BakaSU manager build), synced with SUSFS v2.4.0 (0799a67), dedicated SUSFS selinux_hide path (2b558ca), no SUSFS build gate any more. Previous: d7260ca + susfs 3f6aae5 (v111)."
         required: true
         type: string
-        default: "4ca505a878d9a3d9584417ef6b7fa443f2e516d5"
+        default: "8f80c0678b562177ebd96ac7a5b5310e6a21cb72"
       kpm_enable:
         description: "Enable KPM (KernelPatch Module) support. DEFAULT OFF for ReSukiSU: this root has NO kernel-side KPM implementation (KPM exists only as a deprecated manager/uapi enum, verified at the pinned commit), so enabling it cannot produce CONFIG_KPM=y and only emits a harmless 'KPM requested but not present' warning. KPM is a SukiSU-Ultra feature; leave this Off on ReSukiSU."
         required: true
@@ -1033,6 +1033,15 @@ jobs:
             [ -n "$cur_lsm" ] || cur_lsm="landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,bpf"
             case ",$cur_lsm," in *,baseband_guard,*) ;; *) cur_lsm="$cur_lsm,baseband_guard" ;; esac
             scripts/config --file "$cfg" --set-str LSM "$cur_lsm"
+            # v112: keep custom recovery flashable from Android. BBG's Kconfig
+            # defaults BBG_BLOCK_RECOVERY=y, which denies root writes to the
+            # recovery partition ("may cause failure when flashing custom recs in
+            # Android system"); every build since v113/v110 had it on, so e.g. AERA
+            # could not be (re)installed from Android on our kernel. Baseband /
+            # modem / persist protection is unchanged. boot/init_boot stay writable
+            # (BBG_BLOCK_BOOT=n) so kernels can still be flashed from Android.
+            set_n CONFIG_BBG_BLOCK_RECOVERY
+            set_n CONFIG_BBG_BLOCK_BOOT
           fi
           set_y CONFIG_TMPFS_XATTR
           set_y CONFIG_TMPFS_POSIX_ACL
@@ -1226,6 +1235,15 @@ jobs:
 
           if [ "${{ inputs.kpm_enable }}" = "true" ] && ! grep -q '^CONFIG_KPM=y' out/.config; then
             echo "==> Note: KPM was requested but ReSukiSU has no kernel-side KPM (CONFIG_KPM absent by design). Continuing without KPM; this is expected on ReSukiSU."
+          fi
+
+          # v112: Baseband Guard must not block recovery/boot partitions (custom recovery).
+          if grep -q '^CONFIG_BBG=y' out/.config; then
+            { grep -E '^(# )?CONFIG_BBG_BLOCK_(RECOVERY|BOOT)[= ]' out/.config || true; } | tee "$GITHUB_WORKSPACE/_ox_debug/bbg-config.txt"
+            if grep -qE '^CONFIG_BBG_BLOCK_(RECOVERY|BOOT)=y' out/.config; then
+              echo "::error::Baseband Guard would block recovery/boot partition writes (custom recovery / kernel flashing from Android)."
+              exit 1
+            fi
           fi
 
           # v112: verify the kernel's default ZRAM compressor really is the requested one.

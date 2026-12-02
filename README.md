@@ -99,7 +99,7 @@ several times.
 |---|---|---|
 | Kernel | `cctv18/android_kernel_common_oneplus_sm8750` @ `oneplus/sm8750_b_16.0.0_oneplus_13_6.6.118` | `2a4726b` (6.6.118) |
 | SUSFS (both lanes) | `cctv18/susfs4oki` (`oki-android15-6.6`) | `c7f303f` (v2.4.0) |
-| BakaSU driver | `Baka-SU/BakaSU` `main` | `4ca505a` |
+| BakaSU driver | `Baka-SU/BakaSU` `main` | `8f80c06` |
 | SukiSU Nova driver | `SukiSU-Nova/SukiSU-Nova` `builtin` | `4bec532` |
 | Build assets | `cctv18/oppo_oplus_realme_sm8750` | `1f68e2c` |
 | Baseband‑Guard | `cctv18/Baseband-guard` | `a5b57f1` |
@@ -167,6 +167,8 @@ Each run uploads one artifact containing:
 - **Stock‑mimic identity** — `uname -r` matches ColorOS 17 Global exactly (no
   trailing `+`), and `/proc/version` reports the stock `kleaf@build-host`
 - **ADIOS** I/O scheduler (set as default), **Re:Kernel**, **Baseband‑Guard** LSM
+  (protects modem/baseband partitions; `boot`, `init_boot` and `recovery` stay
+  writable so kernels and custom recoveries can be flashed from Android)
 - **ZRAM** with LZ4 / LZ4HC / ZSTD (kernel default: **LZ4**), **TCP BBR**, netfilter extras
 - **Security fixes** on top of CCTV18's source: CVE‑2026‑43499 (rtmutex) and the
   6.6‑stable posix‑cpu‑timers use‑after‑free fix

@@ -1184,6 +1184,15 @@ jobs:
             [ -n "$cur_lsm" ] || cur_lsm="landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,bpf"
             case ",$cur_lsm," in *,baseband_guard,*) ;; *) cur_lsm="$cur_lsm,baseband_guard" ;; esac
             scripts/config --file "$cfg" --set-str LSM "$cur_lsm"
+            # v115: keep custom recovery flashable from Android. BBG's Kconfig
+            # defaults BBG_BLOCK_RECOVERY=y, which denies root writes to the
+            # recovery partition ("may cause failure when flashing custom recs in
+            # Android system"); every build since v113/v110 had it on, so e.g. AERA
+            # could not be (re)installed from Android on our kernel. Baseband /
+            # modem / persist protection is unchanged. boot/init_boot stay writable
+            # (BBG_BLOCK_BOOT=n) so kernels can still be flashed from Android.
+            set_n CONFIG_BBG_BLOCK_RECOVERY
+            set_n CONFIG_BBG_BLOCK_BOOT
           fi
           set_y CONFIG_TMPFS_XATTR
           set_y CONFIG_TMPFS_POSIX_ACL
@@ -1386,6 +1395,15 @@ jobs:
 
           if [ "${{ inputs.kpm_enable }}" = "true" ] && ! grep -q '^CONFIG_KPM=y' out/.config; then
             echo "::warning::KPM requested but CONFIG_KPM=y is not present after olddefconfig. This SukiSU ref/kernel may not expose it."
+          fi
+
+          # v115: Baseband Guard must not block recovery/boot partitions (custom recovery).
+          if grep -q '^CONFIG_BBG=y' out/.config; then
+            { grep -E '^(# )?CONFIG_BBG_BLOCK_(RECOVERY|BOOT)[= ]' out/.config || true; } | tee "$GITHUB_WORKSPACE/_ox_debug/bbg-config.txt"
+            if grep -qE '^CONFIG_BBG_BLOCK_(RECOVERY|BOOT)=y' out/.config; then
+              echo "::error::Baseband Guard would block recovery/boot partition writes (custom recovery / kernel flashing from Android)."
+              exit 1
+            fi
           fi
 
           # v115: verify the kernel's default ZRAM compressor really is the requested one.
