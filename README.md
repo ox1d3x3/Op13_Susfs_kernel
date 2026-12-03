@@ -126,7 +126,7 @@ several times.
 | `kernel_suffix` | Stock‑mimic `LOCALVERSION` (controls `uname -r`) | ColorOS 17 **Global** stock value |
 | `kernel_name` | Display banner shown by the flasher | lane name |
 | `optimise` | `O2` (stable) or `O3` (test‑only) | `O2` |
-| `zram_module` / `zram_comp` | ZRAM + LZ4/LZ4HC/ZSTD in config / preferred compressor | On / `lz4` |
+| `zram_module` / `zram_comp` | Stock ZRAM module layout (`=m`, recovery‑safe) with LZ4 built in / preferred runtime compressor | On / `lz4` |
 | `lz4_zram_patch` | Extra LZ4 ZRAM patch (touches kernel headers → KMI risk) | Off |
 | `bbr` | TCP BBR (`On` = available, `Default` = default congestion control) | On |
 | `proxy` | Netfilter extras (HL target/match, IP_SET) | On |
@@ -169,7 +169,7 @@ Each run uploads one artifact containing:
 - **ADIOS** I/O scheduler (set as default), **Re:Kernel**, **Baseband‑Guard** LSM
   (protects modem/baseband partitions; `boot`, `init_boot` and `recovery` stay
   writable so kernels and custom recoveries can be flashed from Android)
-- **ZRAM** with LZ4 / LZ4HC / ZSTD (kernel default: **LZ4**), **TCP BBR**, netfilter extras
+- **ZRAM** as stock modules (keeps custom recovery bootable) with **LZ4** built in, **TCP BBR**, netfilter extras
 - **Security fixes** on top of CCTV18's source: CVE‑2026‑43499 (rtmutex) and the
   6.6‑stable posix‑cpu‑timers use‑after‑free fix
 - **KPM** support on the SukiSU Nova lane (kernel support only — no modules bundled)
@@ -250,8 +250,12 @@ su -c 'dmesg | grep -E "scanning manager|Crowning manager"'
 - **SUSFS module "operation not supported" / `0x555e1`** — reinstall the SUSFS
   module after flashing; if you had a different one before, uninstall it, reboot,
   then install the correct one.
-- **No `zram.ko`** — ZRAM is built in; check `/proc/swaps` and
-  `/sys/block/zram0/comp_algorithm`.
+- **Custom recovery (e.g. AERA) hangs at the boot logo** — fixed in v112/v115:
+  ZRAM is a module again, like stock. AERA has no kernel of its own and boots on
+  the kernel in `boot`. Enter recovery from the bootloader menu when testing, so a
+  hang never leaves a "boot to recovery" flag behind.
+- **ZRAM** — check `/proc/swaps` and `/sys/block/zram0/comp_algorithm`; set LZ4
+  with X1 Kernel Manager if ColorOS chose something else.
 - **Bootloop** — restore `boot` / `init_boot`, return to the `stock_daily`
   profile and re‑introduce options one at a time.
 - **TEE / Soter attestation flagged by a detector** — expected on an unlocked

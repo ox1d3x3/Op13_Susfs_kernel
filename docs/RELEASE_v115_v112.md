@@ -88,13 +88,20 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
   The build fails if any tool is not AArch64; the list is in
   `_ox_debug/ak3-tools.txt`.
 
-### ZRAM default is now really LZ4
-- Every earlier build defaulted ZRAM to **lzo-rle** in the kernel, even though the
-  workflow asked for LZ4: this kernel picks the default from a Kconfig *choice*,
-  and the workflow only set the derived string, which `olddefconfig` overwrote.
-  v112/v115 select the choice entry and the build now checks the final value
-  (`_ox_debug/zram-default-comp.txt`). Runtime changes via X1 Kernel Manager work
-  as before.
+### Custom recovery (AERA) boots again: ZRAM back to stock modules
+- **Root cause, found by on-device bisect:** every release built ZRAM and ZSMALLOC
+  *into* the kernel (`=y`). Stock GKI ships them as modules (`=m`), and recovery's
+  first-stage init loads the firmware's `zram.ko` / `zsmalloc.ko`. Against a kernel
+  that already has them the load fails, and first-stage init treats a failed module
+  load as fatal, so AERA hung at the boot logo (before adb). Normal Android loads
+  them later and tolerates the failure, which is why only recovery broke.
+- Now `ZRAM=m`, `ZSMALLOC=m` like stock; the firmware's ZRAM module is used.
+  `CRYPTO_LZ4=y` stays built in, so **LZ4 is available** and is selected at runtime
+  (ColorOS / X1 Kernel Manager). The build fails if ZRAM is ever built in again
+  (`_ox_debug/zram-config.txt`).
+- Diagnosis: SUSFS, the root driver, BakaSU preinit, Baseband Guard, ADIOS,
+  Re:Kernel, network tweaks and BBR were each tested on device and are **not**
+  involved.
 
 ### Correction: NTSYNC was never built
 - Earlier notes listed NTSYNC as "On". It does not exist in this 6.6.118 source

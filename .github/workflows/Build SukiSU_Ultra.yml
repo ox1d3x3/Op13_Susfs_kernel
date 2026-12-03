@@ -94,7 +94,7 @@ on:
         options: ["On", "Off"]
         default: "Off"
       zram_module:
-        description: "Enable kernel ZRAM + LZ4/LZ4HC/ZSTD support in config (recommended). Runtime ZRAM tuning (LZ4 / enable-disable) is handled by the X1 Kernel Manager module."
+        description: "ZRAM layout. On (default) = stock module layout (ZRAM=m, ZSMALLOC=m) with LZ4 crypto built in; recovery-safe. v115: built-in ZRAM was removed because it makes custom recovery (AERA) hang at the boot logo."
         required: true
         type: choice
         options: ["On", "Off"]
@@ -136,7 +136,7 @@ on:
         options: ["Off", "On"]
         default: "Off"
       zram_comp:
-        description: "Preferred ZRAM compressor where supported."
+        description: "Preferred ZRAM compressor, shown in the flasher. Applied at runtime by ColorOS / X1 Kernel Manager (the firmware zram module owns the kernel default)."
         required: true
         type: choice
         options: [lz4, lzo-rle, zstd]
@@ -1215,33 +1215,22 @@ jobs:
               ;;
           esac
 
+          # v115: ZRAM stays a MODULE, exactly like stock GKI (CONFIG_ZRAM=m,
+          # CONFIG_ZSMALLOC=m). Building them in (=y, every release up to v111/v114)
+          # makes custom recovery (AERA) hang at the boot logo: recovery's first-stage
+          # init loads the firmware's zram.ko / zsmalloc.ko, the load fails against a
+          # kernel that already has them, and first-stage init treats a failed module
+          # load as fatal. Normal Android loads them later and tolerates the failure,
+          # which is why only recovery broke. Verified by bisect on device (DIAG-E).
+          # LZ4 stays available (CONFIG_CRYPTO_LZ4=y, as stock); the compressor is
+          # chosen at runtime (ColorOS / X1 Kernel Manager write comp_algorithm).
           if [ "${{ inputs.zram_module }}" = "On" ]; then
-            echo "==> Enabling ZRAM + LZ4/LZ4HC/ZSTD config support"
-            for opt in \
-              CONFIG_ZRAM \
-              CONFIG_ZSMALLOC \
-              CONFIG_CRYPTO_LZ4 \
-              CONFIG_CRYPTO_LZ4HC \
-              CONFIG_CRYPTO_ZSTD \
-              CONFIG_LZ4_COMPRESS \
-              CONFIG_LZ4_DECOMPRESS \
-              CONFIG_ZSTD_COMPRESS \
-              CONFIG_ZSTD_DECOMPRESS; do
-              set_y "$opt"
-            done
-            set_y CONFIG_ZRAM_WRITEBACK
-            set_y CONFIG_ZRAM_MULTI_COMP
-            set_str CONFIG_ZRAM_DEF_COMP "${{ inputs.zram_comp }}"
-            # v115: ZRAM_DEF_COMP is DERIVED from a Kconfig choice
-            # (ZRAM_DEF_COMP_LZORLE / _LZ4 / _ZSTD ...); setting the string alone is
-            # overwritten by olddefconfig, so every build up to v111/v114 defaulted to
-            # lzo-rle. Select the matching choice entry instead (verified below).
-            for c in LZORLE ZSTD LZ4 LZO LZ4HC 842; do set_n "CONFIG_ZRAM_DEF_COMP_$c"; done
-            case "${{ inputs.zram_comp }}" in
-              lz4)     set_y CONFIG_ZRAM_DEF_COMP_LZ4 ;;
-              zstd)    set_y CONFIG_ZRAM_DEF_COMP_ZSTD ;;
-              lzo-rle) set_y CONFIG_ZRAM_DEF_COMP_LZORLE ;;
-            esac
+            echo "==> ZRAM: stock module layout (ZRAM=m, ZSMALLOC=m), LZ4 crypto built in"
+            set_m CONFIG_ZRAM
+            set_m CONFIG_ZSMALLOC
+            set_y CONFIG_CRYPTO_LZ4
+            set_y CONFIG_LZ4_COMPRESS
+            set_y CONFIG_LZ4_DECOMPRESS
           fi
 
           if [ "${{ inputs.proxy == 'On' }}" = "true" ]; then
@@ -1406,14 +1395,17 @@ jobs:
             fi
           fi
 
-          # v115: verify the kernel's default ZRAM compressor really is the requested one.
-          if [ "${{ inputs.zram_module }}" = "On" ]; then
-            want="${{ inputs.zram_comp }}"
-            got="$(sed -nE 's/^CONFIG_ZRAM_DEF_COMP="(.*)"/\1/p' out/.config)"
-            echo "zram default compressor: requested=$want final=$got" | tee "$GITHUB_WORKSPACE/_ox_debug/zram-default-comp.txt"
-            if [ "$got" != "$want" ]; then
-              echo "::warning::ZRAM default compressor is '$got', not the requested '$want'."
-            fi
+          # v115: ZRAM must stay modular (custom recovery boot), LZ4 crypto must be built in.
+          {
+            grep -E '^(# )?CONFIG_(ZRAM|ZSMALLOC|CRYPTO_LZ4)[= ]' out/.config || true
+          } | tee "$GITHUB_WORKSPACE/_ox_debug/zram-config.txt"
+          if grep -qE '^CONFIG_(ZRAM|ZSMALLOC)=y' out/.config; then
+            echo "::error::ZRAM/ZSMALLOC are built in (=y). This breaks custom recovery (AERA hangs at the logo). Keep them =m like stock."
+            exit 1
+          fi
+          if ! grep -q '^CONFIG_CRYPTO_LZ4=y' out/.config; then
+            echo "::error::CONFIG_CRYPTO_LZ4 is not built in; LZ4 ZRAM would be unavailable."
+            exit 1
           fi
 
           echo "==> Final config scan"
