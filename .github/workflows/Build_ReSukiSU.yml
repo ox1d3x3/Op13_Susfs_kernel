@@ -25,6 +25,8 @@ env:
   #     Only valid with SUSFS <= v2.3.0 (3f6aae5); v2.4.0 spreads SELinux hiding
   #     over 5 files incl. status.c, so dropping 3 of them cannot link.
   OX_BAKASU_SELINUX_HIDE_OWNER: susfs
+  # v112: 1 = BakaSU module preinit as upstream; 0 = compiled off (see Integrate step).
+  OX_BAKASU_PREINIT: "1"
   # Flasher (AnyKernel3) branding -- matches the release template.
   OX_ROOT_DISPLAY_NAME: "BakaSU"
   OX_ROOT_CREDIT: "@Baka-SU"
@@ -408,6 +410,22 @@ jobs:
           fi
           echo "KSU_TREE=$KSU_TREE" | tee -a "$GITHUB_ENV"
           echo "resukisu_tree=$KSU_TREE" >> "$GITHUB_OUTPUT"
+
+          # v112: BakaSU module-preinit switch (env OX_BAKASU_PREINIT, default 1 = upstream
+          # behaviour). The preinit runner replaces PID 1's `/system/bin/init
+          # selinux_setup` exec in every boot mode, recovery included; 0 compiles it off
+          # (ksu_preinit_enabled = false) for diagnosing custom-recovery boot hangs.
+          if [ "${OX_BAKASU_PREINIT:-1}" = "0" ]; then
+            pf="$KSU_TREE/kernel/preinit/preinit.c"
+            if grep -q '^static bool ksu_preinit_enabled = true;' "$pf"; then
+              sed -i 's/^static bool ksu_preinit_enabled = true;/static bool ksu_preinit_enabled = false;/' "$pf"
+              echo "preinit: compiled OFF (OX_BAKASU_PREINIT=0)" | tee "$GITHUB_WORKSPACE/_ox_debug/preinit.txt"
+            else
+              echo "::error::OX_BAKASU_PREINIT=0 but the preinit default was not found in $pf"; exit 1
+            fi
+          else
+            echo "preinit: upstream default (on)" | tee "$GITHUB_WORKSPACE/_ox_debug/preinit.txt"
+          fi
 
           if [ -d KernelSU/.git ]; then
             git -C KernelSU rev-parse HEAD | tee ../_ox_debug/resukisu_commit.txt || true
