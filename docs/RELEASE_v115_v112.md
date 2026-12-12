@@ -103,6 +103,26 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
   Re:Kernel, network tweaks and BBR were each tested on device and are **not**
   involved.
 
+### Custom recovery (AERA) after the ColorOS 17.0.1.202 OTA: missing vendor hook restored
+- **Symptom:** after updating to ColorOS 17.0.1.202 (or the matching Android 17 OTA),
+  AERA hung at the boot logo again on our kernel while Android booted normally.
+- **Root cause, found from the on-device boot log:** the OTA ships a new OnePlus ZRAM
+  module, `oplus_bsp_zram_opt`, that needs the vendor hook
+  `android_vh_mm_get_zone_mark`. Google's stock GKI (`ab15863337`) has it; the OnePlus
+  source drop we build from does not:
+  `oplus_bsp_zram_opt: Unknown symbol __tracepoint_android_vh_mm_get_zone_mark`.
+  Android skips a module that fails to load, but recovery's first-stage init stops on
+  the first failure, so AERA hung.
+- **Fix:** the hook is added exactly as in the Android common kernel (declaration in
+  `include/trace/hooks/vmscan.h`, call in `pgdat_balanced()` in `mm/vmscan.c`, GPL
+  export in `drivers/android/vendor_hooks.c`). The step is idempotent and the build
+  fails if the symbol is missing from the finished kernel
+  (`_ox_debug/vendor-hooks.txt`).
+- **Bonus:** ColorOS's own ZRAM optimisation module now loads in normal Android too,
+  as on stock (it was silently failing on our kernel).
+- Verified on device (BakaSU build 49): `oplus_bsp_zram_opt` loaded, no unknown
+  symbols, AERA opens.
+
 ### Correction: NTSYNC was never built
 - Earlier notes listed NTSYNC as "On". It does not exist in this 6.6.118 source
   (it arrived in Linux 6.14), so the option was silently dropped in every build.
@@ -126,6 +146,7 @@ Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
 - the manager shows root as available (UAPI match)
 - `su` works from Termux/adb and App Profile saves
 - your SUSFS userspace (module / `ksu_susfs`) is one built for **SUSFS v2.4.0**
+- `lsmod | grep zram_opt` lists `oplus_bsp_zram_opt` (ColorOS 17.0.1.202+)
 - in the build artifact: `_ox_debug/pairing.txt` = `pairing: OK`,
   `susfs-config-audit.txt` all `OK`, `cve-status.txt` / `sec-posix-timers.txt`
   = applied
