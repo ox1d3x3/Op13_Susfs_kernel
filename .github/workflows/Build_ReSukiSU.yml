@@ -931,6 +931,60 @@ jobs:
             exit 1
           fi
 
+      - name: "Restore stock vendor hooks missing from the OnePlus source"
+        # Google's stock GKI (ab15863337) has vendor hooks that the OnePlus
+        # source drop we build from does not. OnePlus/ColorOS modules updated by
+        # an OTA can depend on them. In normal Android a module that fails to
+        # load is skipped, but recovery's first-stage init treats ONE failed
+        # module as fatal, so a custom recovery such as AERA hangs at the logo.
+        # Found on device after ColorOS 17.0.1.202:
+        #   oplus_bsp_zram_opt: Unknown symbol __tracepoint_android_vh_mm_get_zone_mark
+        # Each hook below is copied exactly from the Android common kernel
+        # (declaration, call site, export). Already-present hooks are left alone.
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          python3 - <<'PY' | tee "$GITHUB_WORKSPACE/_ox_debug/vendor-hooks.txt"
+          import re, sys
+          def rd(p): return open(p, encoding="utf-8", errors="surrogateescape").read()
+          def wr(p, s): open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+          ok = True
+
+          # --- android_vh_mm_get_zone_mark (mm/vmscan.c: pgdat_balanced) ---
+          name = "android_vh_mm_get_zone_mark"
+          h, c, v = "include/trace/hooks/vmscan.h", "mm/vmscan.c", "drivers/android/vendor_hooks.c"
+          hs, cs, vs = rd(h), rd(c), rd(v)
+          if f"DECLARE_HOOK({name}," in hs:
+              print(f"{name}: declaration already present")
+          else:
+              end = "#endif /* _TRACE_HOOK_VMSCAN_H */"
+              if end not in hs: print(f"{name}: FAIL no end marker in {h}"); ok = False
+              else:
+                  hs = hs.replace(end, f"DECLARE_HOOK({name},\n\tTP_PROTO(struct zone *zone, unsigned long *mark),\n\tTP_ARGS(zone, mark));\n" + end, 1)
+                  wr(h, hs); print(f"{name}: declaration added")
+          if f"trace_{name}(" in cs:
+              print(f"{name}: call site already present")
+          else:
+              # pgdat_balanced(): after choosing the watermark, before checking it
+              pat = re.compile(r"(\t\telse\n\t\t\tmark = high_wmark_pages\(zone\);\n)(\t\tif \(zone_watermark_ok_safe\(zone, order, mark, highest_zoneidx\)\))")
+              if len(pat.findall(cs)) != 1: print(f"{name}: FAIL call site pattern matched {len(pat.findall(cs))} times"); ok = False
+              else:
+                  cs = pat.sub(lambda m: m.group(1) + f"\n\t\ttrace_{name}(zone, &mark);\n\n" + m.group(2), cs, 1)
+                  wr(c, cs); print(f"{name}: call site added in pgdat_balanced()")
+          if f"EXPORT_TRACEPOINT_SYMBOL_GPL({name});" in vs:
+              print(f"{name}: export already present")
+          else:
+              anchor = "EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_mm_customize_file_is_tiny);"
+              if anchor in vs: vs = vs.replace(anchor, anchor + f"\nEXPORT_TRACEPOINT_SYMBOL_GPL({name});", 1)
+              else: vs = vs.rstrip("\n") + f"\nEXPORT_TRACEPOINT_SYMBOL_GPL({name});\n"
+              wr(v, vs); print(f"{name}: export added")
+          if "trace/hooks/vmscan.h" not in rd(c) or "trace/hooks/vmscan.h" not in rd(v):
+              print(f"{name}: FAIL vmscan hooks header not included"); ok = False
+          print("result:", "OK" if ok else "FAILED")
+          sys.exit(0 if ok else 1)
+          PY
+
       - name: "Enable features via defconfig"
         shell: bash
         run: |
@@ -1323,6 +1377,16 @@ jobs:
           MAKE_ARGS=(O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang")
           echo "==> Building Image"
           make -j"$(nproc --all)" "${MAKE_ARGS[@]}" Image 2>&1 | tee "$GITHUB_WORKSPACE/_ox_debug/build.log"
+          # v116/v113: vendor hooks restored for OTA modules must be exported
+          for sym in __tracepoint_android_vh_mm_get_zone_mark; do
+            if grep -q " ${sym}$" out/System.map; then
+              ks="$(grep -c " __ksymtab_${sym}$" out/System.map || true)"
+              echo "${sym}: built, ksymtab entries=${ks}" | tee -a "$GITHUB_WORKSPACE/_ox_debug/vendor-hooks.txt"
+            else
+              echo "::error::${sym} missing from the built kernel; OTA modules (oplus_bsp_zram_opt) would fail and hang custom recovery."
+              exit 1
+            fi
+          done
 
           # v111: confirm who ended up implementing SELinux hiding.
           if grep -q "selinux_hide manual hook found" "$GITHUB_WORKSPACE/_ox_debug/build.log"; then
