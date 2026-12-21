@@ -1,4 +1,4 @@
-# OP13 GKI Kernel — BakaSU v112 · SukiSU Nova v115
+# OP13 GKI Kernel — BakaSU v113 · SukiSU Nova v116
 
 Daily‑driver **Linux 6.6.118 GKI 2.0** kernel for the **OnePlus 13** (`sun` /
 `SM8750`), built for **ColorOS 17 (Android 17)**. Default identity is now
@@ -16,6 +16,36 @@ Daily‑driver **Linux 6.6.118 GKI 2.0** kernel for the **OnePlus 13** (`sun` /
 
 Shared pins: kernel `2a4726b` (6.6.118), assets `1f68e2c`, Baseband‑Guard
 `a5b57f1`, AnyKernel3 `020dfec`, toolchain CCTV18 Clang 18 `r510928`.
+
+## BakaSU v113 · SukiSU Nova v116 (2026-12-21)
+
+Verified on device (ColorOS 17.0.1.202 Global): boots, root works, AERA opens,
+`oplus_bsp_zram_opt` loads. BakaSU build 50, SukiSU Nova build 236.
+
+### BakaSU v113: UAPI 7 driver (fixes "kernel update required")
+- BakaSU manager **v1.0.0** raised the kernel interface from UAPI 6 to **UAPI 7**,
+  so v112 kernels showed a red "kernel update required" warning.
+- Driver `8f80c06` -> **`e5445ab`** (BakaSU main 2026-12-20, v1.0.0 line, UAPI 7):
+  UID-policy snapshots, volume-up fastbootd rescue, seccomp / SELinux / build fixes.
+- **Manager:** BakaSU **v1.0.0+**. Older managers no longer match.
+- `KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS` is now **off**, following BakaSU upstream
+  (`56053a4`): hiding KernelSU symbols breaks modules that look them up
+  (YukiZygisk and similar). Other SUSFS hiding is unchanged.
+
+### SukiSU Nova v116
+- Driver unchanged (`builtin` `4bec532`): Nova's current release, v3.0.0, is still
+  UAPI 6, and `builtin` is Nova's newest SUSFS-integrated kernel. Nova `main` is
+  already UAPI 7 but has no SUSFS integration; update when Nova syncs `builtin`.
+- SELinux-hide hooks stay on (full link verified with the new SUSFS).
+
+### SUSFS `c7f303f` -> `a981a80` (both lanes, still v2.4.0)
+- sus_path: fixed hidden paths leaking to isolated app processes.
+- selinux_hide: stores and compares `type_value` (more precise matching).
+- symbol_hide: fixed hiding of legitimate symbols; KernelSU sync.
+
+### Unchanged and still enforced by the build
+- Restored vendor hook `android_vh_mm_get_zone_mark` (AERA after the 17.0.1.202 OTA).
+- ZRAM / ZSMALLOC as modules, Baseband Guard not blocking `recovery` / `boot`.
 
 ## What's new since BakaSU v111 / SukiSU v114
 
