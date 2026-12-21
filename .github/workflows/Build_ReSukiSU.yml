@@ -30,7 +30,7 @@ env:
   # Flasher (AnyKernel3) branding -- matches the release template.
   OX_ROOT_DISPLAY_NAME: "BakaSU"
   OX_ROOT_CREDIT: "@Baka-SU"
-  RESUKISU_SETUP_REF: "8f80c0678b562177ebd96ac7a5b5310e6a21cb72"
+  RESUKISU_SETUP_REF: "e5445ab1c8b64746736bcd84e1ffa5ec4454faa4"
   AK3_REF: "020dfeccf9d7e962a48400fc94d3e451df92eead"
   CCACHE_MAXSIZE: 8G
 
@@ -44,10 +44,10 @@ on:
         options: [stock_daily, stock_plus, minimal_safe, debug_only]
         default: stock_daily
       resukisu_ref:
-        description: "BakaSU ref (Baka-SU/BakaSU; formerly ReSukiSU, same manager package com.resukisu.resukisu). MUST BE PAIRED WITH susfs_ref. v112 DEFAULT 8f80c06 = BakaSU main 2026-12-02: UAPI 6, ksu_advance_original_types compat (keeps the selinux_hide side-channel fix effective for modules that call it), preinit-runner target-flag fix (needs a current BakaSU manager build), synced with SUSFS v2.4.0 (0799a67), dedicated SUSFS selinux_hide path (2b558ca), no SUSFS build gate any more. Previous: d7260ca + susfs 3f6aae5 (v111)."
+        description: "BakaSU ref (Baka-SU/BakaSU; formerly ReSukiSU, same manager package com.resukisu.resukisu). MUST BE PAIRED WITH susfs_ref. v113 DEFAULT e5445ab = BakaSU main 2026-12-20 (release v1.0.0 line): UAPI 7, required by BakaSU manager v1.0.0+ (older kernels show kernel update required); UID-policy snapshots, fastbootd rescue, seccomp/selinux fixes. Previous v112: v112 DEFAULT 8f80c06 = BakaSU main 2026-12-02: UAPI 6, ksu_advance_original_types compat (keeps the selinux_hide side-channel fix effective for modules that call it), preinit-runner target-flag fix (needs a current BakaSU manager build), synced with SUSFS v2.4.0 (0799a67), dedicated SUSFS selinux_hide path (2b558ca), no SUSFS build gate any more. Previous: d7260ca + susfs 3f6aae5 (v111)."
         required: true
         type: string
-        default: "8f80c0678b562177ebd96ac7a5b5310e6a21cb72"
+        default: "e5445ab1c8b64746736bcd84e1ffa5ec4454faa4"
       kpm_enable:
         description: "Enable KPM (KernelPatch Module) support. DEFAULT OFF for ReSukiSU: this root has NO kernel-side KPM implementation (KPM exists only as a deprecated manager/uapi enum, verified at the pinned commit), so enabling it cannot produce CONFIG_KPM=y and only emits a harmless 'KPM requested but not present' warning. KPM is a SukiSU-Ultra feature; leave this Off on ReSukiSU."
         required: true
@@ -65,10 +65,10 @@ on:
         options: ["On", "Off"]
         default: "On"
       susfs_ref:
-        description: "CCTV18 susfs4oki ref (oki-android15-6.6). v112 DEFAULT c7f303f = SUSFS v2.4.0 (2026-11-15): priority-UID filter, sus_path UID filter, selinux_hide rebuilt on upstream KernelSU code. Rebased upstream onto 6.6.143 but verified to apply to the 6.6.118 source with only the known task_mmu.c reject. All SUSFS features kept, SELinux-hide included (see OX_BAKASU_SELINUX_HIDE_OWNER). MUST MATCH the driver generation. Previous: 3f6aae5 (v111)."
+        description: "CCTV18 susfs4oki ref (oki-android15-6.6). v113 DEFAULT a981a80 = SUSFS v2.4.0 + 2026-12-20 fixes (sus_path isolated-process fix, selinux_hide type_value matching, symbol_hide fixes, KernelSU sync). Previous v112 c7f303f = SUSFS v2.4.0 (2026-11-15): priority-UID filter, sus_path UID filter, selinux_hide rebuilt on upstream KernelSU code. Rebased upstream onto 6.6.143 but verified to apply to the 6.6.118 source with only the known task_mmu.c reject. All SUSFS features kept, SELinux-hide included (see OX_BAKASU_SELINUX_HIDE_OWNER). MUST MATCH the driver generation. Previous: 3f6aae5 (v111)."
         required: true
         type: string
-        default: "c7f303f504b36d25b9a2e753edde7cd927f47e4f"
+        default: "a981a801464bf3724e7c54edc59bb000ce43cb69"
       susfs_patch_policy:
         description: "strict = fail on reject; audited_cctv18 = allow known task_mmu reject only; native_cctv18 = CCTV18-style continue/audit."
         required: true
@@ -1083,11 +1083,15 @@ jobs:
               CONFIG_KSU_SUSFS_SUS_MAP \
               CONFIG_KSU_SUSFS_SPOOF_UNAME \
               CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-              CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
               CONFIG_KSU_SUSFS_OPEN_REDIRECT \
               CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
               set_y "$opt"
             done
+            # v113: follow BakaSU upstream (56053a4, 2026-12-17): symbol hiding OFF.
+            # It strips KernelSU/SUSFS symbols from /proc/kallsyms, which breaks
+            # modules that look them up (YukiZygisk and others that patch sepolicy
+            # or register KernelSU notifiers).
+            set_n CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
             # Battery/performance: SUSFS kernel logging is pure overhead on a daily
             # driver (it logs on SUSFS operations). Upstream defaults it to y; we
             # force it off.
@@ -1334,7 +1338,7 @@ jobs:
             for s in CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
                      CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SUS_MAP \
                      CONFIG_KSU_SUSFS_SPOOF_UNAME CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-                     CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS CONFIG_KSU_SUSFS_OPEN_REDIRECT \
+                     CONFIG_KSU_SUSFS_OPEN_REDIRECT \
                      CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
               if grep -q "^${s}=y" out/.config; then
                 echo "  OK       ${s}=y"
@@ -1343,6 +1347,11 @@ jobs:
                 echo "::warning::SUSFS option ${s} was requested but is NOT enabled in the final .config."
               fi
             done
+            if grep -q "^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" out/.config; then
+              echo "  NOTE     CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y (expected off, BakaSU upstream default)"
+            else
+              echo "  OK       CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS off (BakaSU upstream default)"
+            fi
             if grep -q "^CONFIG_KSU_SUSFS_ENABLE_LOG=y" out/.config; then
               echo "  NOTE     CONFIG_KSU_SUSFS_ENABLE_LOG=y (expected off for battery)"
               echo "::warning::SUSFS kernel logging is ON; this costs battery on a daily driver."
@@ -1411,8 +1420,8 @@ jobs:
             exit 1
           fi
 
-          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v112"
-          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v112" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v112.sha256"
+          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113"
+          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113.sha256"
 
           uts="unknown"
           if [ -f out/include/generated/utsrelease.h ]; then
@@ -1505,7 +1514,7 @@ jobs:
           RAMFIXSVC
           chmod 0755 ak3_work/ramfix/service.sh
           rm -rf ak3_work/.git ak3_work/.github ak3_work/README.md || true
-          cp -f artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v112 ak3_work/Image
+          cp -f artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113 ak3_work/Image
 
           cat > ak3_work/anykernel.sh <<'AK3'
           ### AnyKernel3 Ramdisk Mod Script
@@ -1668,7 +1677,7 @@ jobs:
           EOF
           sed -i 's/^          //' ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt
 
-          zip_name="AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_v112_${{ github.run_number }}_FLASH_THIS.zip"
+          zip_name="AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_v113_${{ github.run_number }}_FLASH_THIS.zip"
           ( cd ak3_work && zip -r9 "../artifacts/$zip_name" . >/dev/null )
           sha256sum "artifacts/$zip_name" | tee "artifacts/$zip_name.sha256"
 
@@ -1752,7 +1761,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-v112-${{ github.run_number }}
+          name: OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-v113-${{ github.run_number }}
           path: |
             artifacts/**
             _ox_debug/**
@@ -1765,11 +1774,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -s artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v112 ]; then
-            echo "::error::Build failed before producing Image. Download OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-v112 debug artifact."
+          if [ ! -s artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113 ]; then
+            echo "::error::Build failed before producing Image. Download OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-v113 debug artifact."
             exit 1
           fi
-          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_v112_*_FLASH_THIS.zip >/dev/null 2>&1; then
+          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_v113_*_FLASH_THIS.zip >/dev/null 2>&1; then
             echo "::error::Image built but AnyKernel3 flashable ZIP was not produced."
             exit 1
           fi

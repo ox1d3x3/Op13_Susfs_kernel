@@ -55,10 +55,10 @@ on:
         options: ["On", "Off"]
         default: "On"
       susfs_ref:
-        description: "CCTV18 susfs4oki ref (oki-android15-6.6). v115 DEFAULT c7f303f = SUSFS v2.4.0 (2026-11-15), the same SUSFS as the BakaSU lane. Nova builtin no longer links against the helpers 3f6aae5 removed, so the old 2919a9a pin is not needed. Verified to apply to the 6.6.118 source with only the known task_mmu.c reject. MUST MATCH sukisu_ref generation. Previous: 2919a9a (v114)."
+        description: "CCTV18 susfs4oki ref (oki-android15-6.6). v116 DEFAULT a981a80 = SUSFS v2.4.0 + 2026-12-20 fixes (sus_path isolated-process fix, selinux_hide type_value matching, symbol_hide fixes). Previous v115 c7f303f = SUSFS v2.4.0 (2026-11-15), the same SUSFS as the BakaSU lane. Nova builtin no longer links against the helpers 3f6aae5 removed, so the old 2919a9a pin is not needed. Verified to apply to the 6.6.118 source with only the known task_mmu.c reject. MUST MATCH sukisu_ref generation. Previous: 2919a9a (v114)."
         required: true
         type: string
-        default: "c7f303f504b36d25b9a2e753edde7cd927f47e4f"
+        default: "a981a801464bf3724e7c54edc59bb000ce43cb69"
       susfs_patch_policy:
         description: "strict = fail on reject; audited_cctv18 = allow known task_mmu reject only; native_cctv18 = CCTV18-style continue/audit."
         required: true
@@ -884,10 +884,10 @@ jobs:
           # enabled). Any other pair keeps the guard, i.e. the v112
           # behaviour (hooks gated off), because only a real link proves it.
           # Env overrides: OX_SELINUX_HIDE_HOOKS=on|off (default: auto).
-          # v115: verified pair = Nova builtin 4bec532 + SUSFS v2.4.0 c7f303f
+          # v116: pair = Nova builtin 4bec532 + SUSFS a981a80 (selinux-hide hooks stay on only if the full vmlinux link succeeds; v115 pair was 4bec532 + c7f303f)
           # (CI full vmlinux link). Previous verified pair: 2d1de62 + 2919a9a (v114).
           VERIFIED_SUKI="4bec532dd447e2852aa8932afa768255350c103a"
-          VERIFIED_SUSFS="c7f303f504b36d25b9a2e753edde7cd927f47e4f"
+          VERIFIED_SUSFS="a981a801464bf3724e7c54edc59bb000ce43cb69"
           got_suki="$(git -C "$GITHUB_WORKSPACE/kernel_workspace/KernelSU" rev-parse HEAD 2>/dev/null || echo unknown)"
           got_susfs="$(git -C "$GITHUB_WORKSPACE/kernel_workspace/susfs4ksu" rev-parse HEAD 2>/dev/null || echo unknown)"
           mode="${OX_SELINUX_HIDE_HOOKS:-auto}"
@@ -1559,8 +1559,8 @@ jobs:
             exit 1
           fi
 
-          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115"
-          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115.sha256"
+          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v116"
+          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v116" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v116.sha256"
 
           uts="unknown"
           if [ -f out/include/generated/utsrelease.h ]; then
@@ -1652,7 +1652,7 @@ jobs:
           RAMFIXSVC
           chmod 0755 ak3_work/ramfix/service.sh
           rm -rf ak3_work/.git ak3_work/.github ak3_work/README.md || true
-          cp -f artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115 ak3_work/Image
+          cp -f artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v116 ak3_work/Image
 
           cat > ak3_work/anykernel.sh <<'AK3'
           ### AnyKernel3 Ramdisk Mod Script
@@ -1815,7 +1815,7 @@ jobs:
           EOF
           sed -i 's/^          //' ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt
 
-          zip_name="AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_v115_${{ github.run_number }}_FLASH_THIS.zip"
+          zip_name="AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_v116_${{ github.run_number }}_FLASH_THIS.zip"
           ( cd ak3_work && zip -r9 "../artifacts/$zip_name" . >/dev/null )
           sha256sum "artifacts/$zip_name" | tee "artifacts/$zip_name.sha256"
 
@@ -1899,7 +1899,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v115-${{ github.run_number }}
+          name: OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v116-${{ github.run_number }}
           path: |
             artifacts/**
             _ox_debug/**
@@ -1912,11 +1912,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -s artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v115 ]; then
-            echo "::error::Build failed before producing Image. Download OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v115 debug artifact."
+          if [ ! -s artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_v116 ]; then
+            echo "::error::Build failed before producing Image. Download OP13-SUKISU-CCTV18-INLINE-STOCKLIKE-v116 debug artifact."
             exit 1
           fi
-          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_v115_*_FLASH_THIS.zip >/dev/null 2>&1; then
+          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_v116_*_FLASH_THIS.zip >/dev/null 2>&1; then
             echo "::error::Image built but AnyKernel3 flashable ZIP was not produced."
             exit 1
           fi
