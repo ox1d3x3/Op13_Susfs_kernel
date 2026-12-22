@@ -284,7 +284,7 @@ the pinned refs, then experiment from a fork. If you change a root ref, change
 - **Clean Caches** (`Clean Caches.yml`) — purge `ccache-*` Actions caches.
 - **Cleanup CCache** (`clean-up.yml`) — bulk cache/run cleanup with filters.
 - **Upstream Watch** (`upstream-watch.yml`) — weekly check of our pins against
-  BakaSU, Nova, SUSFS and the kernel source; keeps one issue up to date.
+  BakaSU, Nova, SUSFS and the kernel source. The run fails when something new needs a decision.
 - **Lint Workflows** (`lint.yml`) — actionlint + yamllint on every workflow change.
 
 ### Portable composite action (advanced)
