@@ -11,8 +11,12 @@ env:
   CCTV18_COMMON_REPO: cctv18/android_kernel_common_oneplus_sm8750
   CCTV18_KERNEL_REF: oneplus/sm8750_b_16.0.0_oneplus_13_6.6.118
   CCTV18_TOOLCHAIN_RELEASE: LLVM-Clang18-r510928
+  OX_CLANG_SHA256: "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
+  OX_BUILD_TOOLS_SHA256: "9a1a48cdbaababdfbbec9bee06198c60eb12369188b0f24428fb790c488d00ec"
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_resukisu_cctv18
   # v112 pins (reproducible build). Change deliberately, in pairs where noted.
+  # Single version label for file names, banner, artifact and summary.
+  OX_VERSION: "v114"
   CCTV18_ASSETS_REF: "1f68e2c058416a79dcdc5f5052000d8b7d3e7d36"
   CCTV18_KERNEL_COMMIT: "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   # v112: who implements SELinux hiding.
@@ -91,12 +95,6 @@ on:
         required: false
         type: string
         default: "PJZ110 | BakaSU [Inline StockLike] + CCTV18 SUSFS (OP-OX)"
-      optimise:
-        description: "O2 is stable daily-driver default. O3 is test-only."
-        required: true
-        type: choice
-        options: [O2, O3]
-        default: O2
       lz4_zram_patch:
         description: "Apply CCTV18 LZ4/ZSTD/ZRAM patch group. DEFAULT OFF: these patches modify kernel HEADERS (include/linux/lz4.h etc.), a GKI 2.0 KMI risk, and do not apply cleanly to this source. The kernel already builds ZRAM with lz4+zstd from the stock config, so leaving this Off changes nothing at runtime and removes 3 skip-warnings per build. Only set On if you have verified the patch group applies to your exact source."
         required: true
@@ -286,14 +284,11 @@ jobs:
           cd kernel_workspace
           echo "==> Downloading CCTV18 OP13 common kernel source at pinned commit ${CCTV18_KERNEL_COMMIT}"
           # v111: pin the source to a COMMIT zip, not the moving branch head, so a
-          # known-good build is reproducible. Falls back to the branch head only if
-          # the commit archive is unavailable.
+          # known-good build is reproducible. A failed download fails the build.
           aria2c -s16 -x16 -k1M --retry-wait=5 --max-tries=5 \
             "https://github.com/${CCTV18_COMMON_REPO}/archive/${CCTV18_KERNEL_COMMIT}.zip" \
-            -o common.zip || \
-          aria2c -s16 -x16 -k1M --retry-wait=5 --max-tries=5 \
-            "https://github.com/${CCTV18_COMMON_REPO}/archive/refs/heads/${{ env.CCTV18_KERNEL_REF }}.zip" \
-            -o common.zip
+            -o common.zip || {
+            echo "::error::Could not download the pinned kernel source ${CCTV18_KERNEL_COMMIT}. Not falling back to the moving branch head; re-run the job."; exit 1; }
           unzip -q common.zip
           src_dir="$(find . -maxdepth 1 -type d -name 'android_kernel_common_oneplus_sm8750-*' -print -quit)"
           if [ -z "$src_dir" ]; then
@@ -305,15 +300,24 @@ jobs:
           rm -f common.zip
 
           echo "==> Downloading CCTV18 LLVM/Clang18 and build-tools"
+          # The toolchain comes from release assets, which can be replaced in place.
+          check_sha256() {
+            local got; got="$(sha256sum "$1" | cut -d' ' -f1)"
+            echo "$1 $got" >> ../_ox_debug/toolchain-sha256.txt
+            if [ -z "$2" ]; then echo "::warning title=toolchain-sha256::$1 $got (not pinned)"; return 0; fi
+            [ "$got" = "$2" ] || { echo "::error::$1 checksum changed: expected $2, got $got"; exit 1; }
+          }
           aria2c -s16 -x16 -k1M --retry-wait=5 --max-tries=5 \
             "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/${CCTV18_TOOLCHAIN_RELEASE}/clang-r510928.zip" \
             -o clang.zip
+          check_sha256 clang.zip "${OX_CLANG_SHA256:-}"
           unzip -q clang.zip -d clang18
           rm -f clang.zip
 
           aria2c -s16 -x16 -k1M --retry-wait=5 --max-tries=5 \
             "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/${CCTV18_TOOLCHAIN_RELEASE}/build-tools.zip" \
             -o build-tools.zip
+          check_sha256 build-tools.zip "${OX_BUILD_TOOLS_SHA256:-}"
           unzip -q build-tools.zip
           rm -f build-tools.zip
 
@@ -397,7 +401,7 @@ jobs:
           # No SukiSU Ultra / KernelSU-Next / WildKernels glue is imported here.
           # v111: fetch setup.sh from the PINNED ReSukiSU commit, not main, so the
           # installer script matches the driver commit we check out.
-          curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/${RESUKISU_SETUP_REF}/kernel/setup.sh" | bash -s "$selected_ref"
+          curl -fLSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/${RESUKISU_SETUP_REF}/kernel/setup.sh" | bash -s "$selected_ref"
 
           if [ -d KernelSU ]; then
             KSU_TREE="KernelSU"
@@ -567,79 +571,30 @@ jobs:
           # SAFETY: this patch touches ONLY kernel/locking/rtmutex.c and rtmutex_api.c
           # -- no headers, so no struct/prototype change and therefore no GKI 2.0 KMI
           # impact. Verified absent from the 6.6.118 source, so it is genuinely needed.
-          # Applied all-or-nothing: if it would not apply fully we skip and warn loudly
-          # rather than half-patch core locking code.
-          CVE_PATCH="$GITHUB_WORKSPACE/cctv18_assets/other_patch/cve-2026-43499-rtmutex-6.6.patch"
-          if [ -f "$CVE_PATCH" ]; then
-            if patch --dry-run -p1 -N -F 3 < "$CVE_PATCH" \
-                 > "$GITHUB_WORKSPACE/_ox_debug/dryrun-cve-2026-43499.log" 2>&1; then
-              patch -p1 -N -F 3 < "$CVE_PATCH" \
-                > "$GITHUB_WORKSPACE/_ox_debug/apply-cve-2026-43499.log" 2>&1
-              if grep -q "waiter_task" kernel/locking/rtmutex.c; then
-                echo "==> CVE-2026-43499 rtmutex security patch APPLIED and verified."
-                echo "CVE-2026-43499: applied" > "$GITHUB_WORKSPACE/_ox_debug/cve-status.txt"
-              else
-                echo "::warning::CVE-2026-43499 patch reported success but the fix marker is missing. Treating as NOT applied."
-                echo "CVE-2026-43499: NOT applied (verification failed)" > "$GITHUB_WORKSPACE/_ox_debug/cve-status.txt"
-              fi
-            else
-              echo "::warning::CVE-2026-43499 rtmutex patch would not apply cleanly (kernel may already contain the fix, or context changed). Skipped -- kernel is NOT patched for this CVE."
-              echo "CVE-2026-43499: SKIPPED (dry-run failed)" > "$GITHUB_WORKSPACE/_ox_debug/cve-status.txt"
-              cat "$GITHUB_WORKSPACE/_ox_debug/dryrun-cve-2026-43499.log" || true
+          # A security fix that cannot be applied fails the build. Shipping without it
+          # used to be a warning that nobody flashing the zip could see.
+          apply_security_patch() {
+            local name="$1" file="$2" marker="$3" src="$4" log="$GITHUB_WORKSPACE/_ox_debug/sec-$1.log"
+            [ -s "$file" ] || { echo "::error::$name: patch file missing ($file)"; exit 1; }
+            if patch -p1 --dry-run -R -f -F3 < "$file" > /dev/null 2>&1; then
+              echo "$name: already present in source" | tee -a "$GITHUB_WORKSPACE/_ox_debug/security-patches.txt"; return 0
             fi
-          else
-            echo "::warning::CVE-2026-43499 patch not found in cctv18_assets/other_patch; skipping."
-            echo "CVE-2026-43499: patch file not found" > "$GITHUB_WORKSPACE/_ox_debug/cve-status.txt"
-          fi
-
-          # ---- v111: upstream 6.6-stable security fix (posix-cpu-timers UAF) ----
-          # Backport of the 6.6-stable commit
-          #   12a891c773aeb5823d63dbd0cb2ab931d6c21c9b
-          #   "posix-cpu-timers: Prevent UAF caused by non-leader exec() race"
-          # (mainline 920f893f735e). It fixes a use-after-free reachable from
-          # ordinary userspace (timer_delete racing a non-leader exec()), which on
-          # affected 6.6 builds is a local-root primitive. CCTV18's 6.6.118 source
-          # predates it. Applied the same best-effort way as CVE-2026-43499: fetched
-          # from the pinned upstream-stable commit, verified absent, dry-run checked,
-          # applied all-or-nothing; the build continues if the kernel already has it
-          # or if the context no longer matches. Touches only kernel/{exit,signal}.c
-          # and kernel/time/posix-cpu-timers.c -- no headers, so no GKI 2.0 KMI
-          # impact. Set OX_SKIP_UAF_FIX=1 in the workflow env to skip it.
-          if [ "${OX_SKIP_UAF_FIX:-0}" = "1" ]; then
-            echo "posix-cpu-timers UAF fix: skipped (OX_SKIP_UAF_FIX=1)" | tee "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers.txt"
-          else
-            UAF_SHA="12a891c773aeb5823d63dbd0cb2ab931d6c21c9b"
-            UAF_DIR="$GITHUB_WORKSPACE/_ox_sec_posix_timers"
-            rm -rf "$UAF_DIR"; mkdir -p "$UAF_DIR"
-            (
-              cd "$UAF_DIR"
-              git init -q
-              git remote add origin https://github.com/gregkh/linux
-              # depth=2 so the commit's parent is present and `git show` yields the
-              # real per-commit diff rather than whole-file additions.
-              git fetch -q --depth=2 origin "$UAF_SHA"
-              git show FETCH_HEAD -- kernel/time/posix-cpu-timers.c kernel/exit.c kernel/signal.c > uaf.patch
-            ) > "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers-fetch.log" 2>&1 || true
-            UAF_PATCH="$UAF_DIR/uaf.patch"
-            if [ ! -s "$UAF_PATCH" ]; then
-              echo "::warning::Could not fetch the posix-cpu-timers UAF fix; kernel is NOT patched for it."
-              echo "posix-cpu-timers UAF fix: fetch failed (NOT applied)" | tee "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers.txt"
-            elif patch -p1 --dry-run -R -F3 < "$UAF_PATCH" >/dev/null 2>&1; then
-              echo "posix-cpu-timers UAF fix: already present in source (skipped)" | tee "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers.txt"
-            elif patch -p1 --dry-run -N -F3 < "$UAF_PATCH" > "$GITHUB_WORKSPACE/_ox_debug/dryrun-posix-timers.log" 2>&1; then
-              patch -p1 -N -F3 < "$UAF_PATCH" > "$GITHUB_WORKSPACE/_ox_debug/apply-posix-timers.log" 2>&1
-              if grep -q "timer_lock_sighand" kernel/time/posix-cpu-timers.c; then
-                echo "posix-cpu-timers UAF fix: applied ($UAF_SHA)" | tee "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers.txt"
-              else
-                echo "::warning::posix-cpu-timers UAF fix reported success but the marker is missing; treating as NOT applied."
-                echo "posix-cpu-timers UAF fix: NOT applied (verification failed)" | tee "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers.txt"
-              fi
-            else
-              echo "::warning::posix-cpu-timers UAF fix did not dry-run cleanly (context changed or already fixed). Skipped -- not partially patched."
-              echo "posix-cpu-timers UAF fix: SKIPPED (dry-run failed)" | tee "$GITHUB_WORKSPACE/_ox_debug/sec-posix-timers.txt"
-              cat "$GITHUB_WORKSPACE/_ox_debug/dryrun-posix-timers.log" || true
+            if ! patch -p1 --dry-run -N -F3 < "$file" > "$log" 2>&1; then
+              cat "$log"; echo "::error::$name does not apply to this source. Fix the patch before shipping."; exit 1
             fi
-          fi
+            patch -p1 -N -F3 < "$file" >> "$log" 2>&1
+            grep -q "$marker" "$src" || { echo "::error::$name: marker '$marker' missing from $src after patching"; exit 1; }
+            echo "$name: applied" | tee -a "$GITHUB_WORKSPACE/_ox_debug/security-patches.txt"
+          }
+          # GhostLock. Same content as 6.6-stable 8a1fc8d6 + its follow-up 6707d7e0.
+          apply_security_patch CVE-2026-43499 \
+            "$GITHUB_WORKSPACE/cctv18_assets/other_patch/cve-2026-43499-rtmutex-6.6.patch" \
+            waiter_task kernel/locking/rtmutex.c
+          # 6.6-stable 12a891c773ae, use-after-free reachable from any app. Kept in this
+          # repo so the build does not depend on fetching it from a mirror.
+          apply_security_patch posix-cpu-timers-uaf \
+            "$GITHUB_WORKSPACE/patches/security/posix-cpu-timers-uaf.patch" \
+            timer_lock_sighand kernel/time/posix-cpu-timers.c
 
           # ---- v111: driver/SUSFS pairing check ----
           # The su hook is guarded in fs/exec.c. CCTV18 SUSFS 525c450 renamed that
@@ -887,7 +842,7 @@ jobs:
                 echo "::error::Baseband Guard setup did not complete as expected (HEAD=$got)."; exit 1
               fi
             else
-              echo "::warning::Could not fetch Baseband-guard; BBG skipped."
+              echo "::error::Baseband Guard was requested but could not be fetched."; exit 1
             fi
           fi
           clean_apply_optional_patch "unicode" "true" "(^|/).*unicode.*\.patch$"
@@ -1016,7 +971,7 @@ jobs:
           set_n() { scripts/config --file "$cfg" -d "$(cfg_sym "$1")" || true; }
           set_str() { scripts/config --file "$cfg" --set-str "$(cfg_sym "$1")" "$2" || true; }
 
-          echo "==> Applying v112 BakaSU daily-driver config profile: ${{ inputs.profile }}"
+          echo "==> Applying ${{ env.OX_VERSION }} BakaSU daily-driver config profile: ${{ inputs.profile }}"
           set_y CONFIG_KSU
 
           if [ "${{ inputs.kpm_enable }}" = "true" ]; then
@@ -1035,17 +990,8 @@ jobs:
             inline_susfs)
               # SUSFS-inlined hooks only.
               #
-              # KNOWN LIMITATION -- `su` from a shell does NOT work in this mode.
-              # CCTV18's SUSFS patch inlines this into fs/exec.c:
-              #     if (likely(susfs_is_current_proc_umounted()))
-              #             goto orig_flow;               <-- skips sucompat
-              #     if (static_branch_likely(&ksu_su_compat_enabled))
-              #             ksu_handle_execveat_sucompat(...);
-              # Every SUSFS-"umounted" process (all zygote-spawned apps and shell
-              # contexts) jumps past the su hook, so execve of /system/bin/su is
-              # never redirected -> ENOENT. stat/faccessat are inlined WITHOUT the
-              # guard, so `su` still LOOKS present. Apps using the binder/supercall
-              # path are unaffected; only `su` via execve breaks.
+              # `su` from shells works: fs/exec.c is guarded by
+              # susfs_is_current_proc_no_su(), checked in the "Apply SUSFS" step.
               set_y CONFIG_KSU_SUSFS
               set_n CONFIG_KSU_TRACEPOINT_HOOK
               set_n CONFIG_KSU_MANUAL_HOOK
@@ -1129,16 +1075,8 @@ jobs:
           set_y CONFIG_LTO_CLANG_THIN
           set_n CONFIG_LTO_NONE
 
-          case "${{ inputs.optimise }}" in
-            O2)
-              set_y CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE
-              set_n CONFIG_CC_OPTIMIZE_FOR_SIZE
-              set_n CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3
-              ;;
-            O3)
-              set_y CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3
-              ;;
-          esac
+          set_y CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE
+          set_n CONFIG_CC_OPTIMIZE_FOR_SIZE
 
           # v112: ZRAM stays a MODULE, exactly like stock GKI (CONFIG_ZRAM=m,
           # CONFIG_ZSMALLOC=m). Building them in (=y, every release up to v111/v114)
@@ -1234,10 +1172,6 @@ jobs:
               ;;
           esac
 
-          if [ "true" = "true" ]; then
-            set_y CONFIG_NTSYNC
-          fi
-
 
           if [ "false" = "true" ]; then
             for opt in CONFIG_TMPFS_XATTR CONFIG_TMPFS_POSIX_ACL CONFIG_PID_NS CONFIG_USER_NS CONFIG_UTS_NS CONFIG_IPC_NS; do
@@ -1249,14 +1183,10 @@ jobs:
             minimal_safe)
               set_n CONFIG_TCP_CONG_BBR
               set_n CONFIG_IP_SET
-              set_n CONFIG_NTSYNC
               set_n CONFIG_KPM
               ;;
             debug_only)
               set_y CONFIG_KSU_SUSFS_ENABLE_LOG
-              ;;
-            stock_plus)
-              set_y CONFIG_NTSYNC
               ;;
           esac
 
@@ -1325,7 +1255,7 @@ jobs:
           fi
 
           echo "==> Final config scan"
-          grep -E 'CONFIG_KSU|CONFIG_KPM|CONFIG_KALLSYMS|CONFIG_LOCALVERSION|CONFIG_TCP_CONG_BBR|CONFIG_DEFAULT_BBR|CONFIG_IP_SET|CONFIG_NTSYNC|CONFIG_LTO|CONFIG_CC_OPTIMIZE|CONFIG_NETFILTER_XT_TARGET_HL|CONFIG_ADIOS|CONFIG_BBG|CONFIG_BASEBAND|CONFIG_ZRAM|CONFIG_ZSMALLOC|CONFIG_CRYPTO_LZ4|CONFIG_LZ4|CONFIG_ZSTD' out/.config | tee "$GITHUB_WORKSPACE/_ox_debug/config-scan.txt" || true
+          grep -E 'CONFIG_KSU|CONFIG_KPM|CONFIG_KALLSYMS|CONFIG_LOCALVERSION|CONFIG_TCP_CONG_BBR|CONFIG_DEFAULT_BBR|CONFIG_IP_SET|CONFIG_LTO|CONFIG_CC_OPTIMIZE|CONFIG_NETFILTER_XT_TARGET_HL|CONFIG_ADIOS|CONFIG_BBG|CONFIG_BASEBAND|CONFIG_ZRAM|CONFIG_ZSMALLOC|CONFIG_CRYPTO_LZ4|CONFIG_LZ4|CONFIG_ZSTD' out/.config | tee "$GITHUB_WORKSPACE/_ox_debug/config-scan.txt" || true
 
           # ---- v111 SUSFS config audit ----
           # Verifies that every SUSFS option we asked for actually landed as =y in
@@ -1413,6 +1343,10 @@ jobs:
             exit 1
           fi
 
+          # Every symbol the OnePlus and Qualcomm modules are allowed to use must be exported.
+          bash "$GITHUB_WORKSPACE/scripts/check-vendor-symbols.sh" out/System.map \
+            android/abi_gki_aarch64_oplus android/abi_gki_aarch64_qcom | tee "$GITHUB_WORKSPACE/_ox_debug/vendor-symbols.txt"
+
           image="out/arch/arm64/boot/Image"
           if [ ! -s "$image" ]; then
             echo "::error::Kernel Image was not produced."
@@ -1420,8 +1354,8 @@ jobs:
             exit 1
           fi
 
-          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113"
-          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113.sha256"
+          cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }}"
+          sha256sum "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }}" | tee "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }}.sha256"
 
           uts="unknown"
           if [ -f out/include/generated/utsrelease.h ]; then
@@ -1440,8 +1374,8 @@ jobs:
           # v111: pin AnyKernel3. An unpinned master already broke flashing once
           # (the uppercase-variable rename); pin it so a fresh build is reproducible.
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3_work
-          git -C ak3_work fetch -q --depth=1 origin "${AK3_REF}" && git -C ak3_work checkout -q FETCH_HEAD || \
-            echo "::warning::Could not pin AnyKernel3 to ${AK3_REF}; using master HEAD."
+          git -C ak3_work fetch -q --depth=1 origin "${AK3_REF}" && git -C ak3_work checkout -q FETCH_HEAD || {
+            echo "::error::Could not pin AnyKernel3 to ${AK3_REF}."; exit 1; }
           git -C ak3_work rev-parse HEAD | tee "$GITHUB_WORKSPACE/_ox_debug/anykernel3_commit.txt"
           # ---- v112: 64-bit AnyKernel3 tools (Snapdragon 8 Elite is AArch64-only) ----
           # osm0sis/AnyKernel3 ships 32-bit ARM busybox/magiskboot. The 8 Elite has
@@ -1514,7 +1448,7 @@ jobs:
           RAMFIXSVC
           chmod 0755 ak3_work/ramfix/service.sh
           rm -rf ak3_work/.git ak3_work/.github ak3_work/README.md || true
-          cp -f artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113 ak3_work/Image
+          cp -f artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }} ak3_work/Image
 
           cat > ak3_work/anykernel.sh <<'AK3'
           ### AnyKernel3 Ramdisk Mod Script
@@ -1616,15 +1550,21 @@ jobs:
           # GKI check
           kernel_version=$(cat /proc/version | awk -F '-' '{print $1}' | awk '{print $3}')
           case $kernel_version in
-              5.1*) ksu_supported=true ;;
-              6.1*) ksu_supported=true ;;
               6.6*) ksu_supported=true ;;
               *) ksu_supported=false ;;
           esac
 
           ui_print ' '
           ui_print '  -> Thank you for using this kernel, Please dont forget to Star the Project'
-          $ksu_supported || abort '  -> Non-GKI device, abort.'
+          $ksu_supported || abort '  -> This is a Linux 6.6 kernel; the running kernel is not 6.6. Abort.'
+          # Wrong-phone guard: only the Snapdragon 8 Elite (SM8750, platform "sun").
+          soc="$(getprop ro.soc.model 2>/dev/null || true)"
+          plat="$(getprop ro.board.platform 2>/dev/null || true)"
+          case "$soc/$plat" in
+              SM8750*/*|*/sun) ui_print "  -> SoC check: OK ($soc $plat)" ;;
+              /) ui_print '  -> SoC check: not readable here, continuing' ;;
+              *) abort "  -> Built for SM8750 (sun), this phone reports: $soc $plat. Abort." ;;
+          esac
 
           # boot install
           split_boot
@@ -1639,14 +1579,19 @@ jobs:
           ui_print ' '
           # --- OX RAM Expansion auto-install (best effort; needs decrypted /data) ---
           if [ -d /data/adb/modules ] && [ -d "$home/ramfix" ]; then
-          ui_print ' Installing bundled RAM Expansion fix...'
           RFM=/data/adb/modules/op13_ram_expansion_fix
+          X1M=/data/adb/modules/ox_op13_kernel_manager
+          if [ -e "$RFM/disable" ] || [ -e "$RFM/remove" ]; then
+          ui_print ' You disabled the RAM Expansion fix; leaving it that way.'
+          elif [ -d "$X1M" ] && [ ! -e "$X1M/disable" ] && [ ! -e "$X1M/remove" ]; then
+          ui_print ' X1 Kernel Manager handles RAM Expansion; helper not needed.'
+          else
           mkdir -p "$RFM"
           cp -f "$home/ramfix/module.prop" "$RFM/module.prop" 2>/dev/null
           cp -f "$home/ramfix/service.sh" "$RFM/service.sh" 2>/dev/null
           chmod 0755 "$RFM/service.sh" 2>/dev/null
-          rm -f "$RFM/disable" "$RFM/remove" "$RFM/update" 2>/dev/null
           ui_print ' RAM Expansion fix installed (applies after reboot).'
+          fi
           else
           ui_print ' RAM Expansion: /data not mounted - use X1 Kernel Manager instead.'
           fi
@@ -1658,7 +1603,7 @@ jobs:
           chmod 0755 ak3_work/anykernel.sh
 
           cat > ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt <<EOF
-          OX1D3X3 OP13 BakaSU + CCTV18 INLINE SUSFS v112
+          OX1D3X3 OP13 BakaSU + CCTV18 INLINE SUSFS ${{ env.OX_VERSION }}
           Device: OnePlus 13 / sun / PJZ110
           Kernel source: cctv18/android_kernel_common_oneplus_sm8750 @ ${{ env.CCTV18_KERNEL_REF }}
           Build assets: cctv18/oppo_oplus_realme_sm8750
@@ -1669,7 +1614,7 @@ jobs:
           TheWildJames kernel_patches: NOT USED
           KernelSU-Next/SukiSU Ultra root glue: NOT USED in this ReSukiSU-first workflow
           Profile: ${{ inputs.profile }}
-          Optimise: ${{ inputs.optimise }}
+          Optimise: O2
           ZRAM/LZ4 config: ${{ inputs.zram_module == 'On' }} / compressor=${{ inputs.zram_comp }}
           ZRAM runtime tuner: X1 Kernel Manager module (separate tuner zip removed)
           UTS_RELEASE: ${{ steps.build.outputs.uts }}
@@ -1677,7 +1622,7 @@ jobs:
           EOF
           sed -i 's/^          //' ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt
 
-          zip_name="AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_v113_${{ github.run_number }}_FLASH_THIS.zip"
+          zip_name="AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }}_${{ github.run_number }}_FLASH_THIS.zip"
           ( cd ak3_work && zip -r9 "../artifacts/$zip_name" . >/dev/null )
           sha256sum "artifacts/$zip_name" | tee "artifacts/$zip_name.sha256"
 
@@ -1744,7 +1689,7 @@ jobs:
 
           if [ -f "$GITHUB_STEP_SUMMARY" ]; then
             {
-              echo "# OP13 BakaSU (ReSukiSU) + CCTV18 Inline StockLike Daily v112"
+              echo "# OP13 BakaSU (ReSukiSU) + CCTV18 Inline StockLike Daily ${{ env.OX_VERSION }}"
               echo ""
               echo "## Verdict"
               echo "- Main flashable zip uses fixed AnyKernel3 OP13 boot detection."
@@ -1761,7 +1706,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-v113-${{ github.run_number }}
+          name: OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-${{ env.OX_VERSION }}-${{ github.run_number }}
           path: |
             artifacts/**
             _ox_debug/**
@@ -1774,11 +1719,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -s artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_v113 ]; then
-            echo "::error::Build failed before producing Image. Download OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-v113 debug artifact."
+          if [ ! -s artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }} ]; then
+            echo "::error::Build failed before producing Image. Download OP13-RESUKISU-CCTV18-INLINE-STOCKLIKE-${{ env.OX_VERSION }} debug artifact."
             exit 1
           fi
-          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_v113_*_FLASH_THIS.zip >/dev/null 2>&1; then
+          if [ "true" = "true" ] && ! ls artifacts/AK3_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }}_*_FLASH_THIS.zip >/dev/null 2>&1; then
             echo "::error::Image built but AnyKernel3 flashable ZIP was not produced."
             exit 1
           fi
