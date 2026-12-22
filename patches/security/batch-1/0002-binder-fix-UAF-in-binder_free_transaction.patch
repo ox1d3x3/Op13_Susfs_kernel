@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:39 +0800
+Subject: [PATCH] binder: fix UAF in binder_free_transaction()
+
+commit f223d27a546c1e1f48d38fd67760e78f068fe8c4 upstream.
+Linux 6.6-stable commit 45df558c543bb5543bacc8065fd7c567740781e5
+Ported: context differs by one Android vendor hook line.
+---
+ drivers/android/binder.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/android/binder.c b/drivers/android/binder.c
+index d0d9a06e6..8f55547bc 100755
+--- a/drivers/android/binder.c
++++ b/drivers/android/binder.c
+@@ -1834,10 +1834,19 @@ static void binder_txn_latency_free(struct binder_transaction *t)
+ 
+ static void binder_free_transaction(struct binder_transaction *t)
+ {
++	struct binder_thread *target_thread;
+ 	struct binder_proc *target_proc;
+ 
+ 	spin_lock(&t->lock);
+ 	target_proc = t->to_proc;
++	target_thread = t->to_thread;
++	/*
++	 * Pin target_thread to keep target_proc alive. Undelivered
++	 * transactions with !target_thread are safe, as target_proc
++	 * can only be the current context there.
++	 */
++	if (target_thread)
++		atomic_inc(&target_thread->tmp_ref);
+ 	spin_unlock(&t->lock);
+ 
+ 	trace_android_vh_free_oem_binder_struct(t);
+@@ -1853,6 +1862,10 @@ static void binder_free_transaction(struct binder_transaction *t)
+ 			t->buffer->transaction = NULL;
+ 		binder_inner_proc_unlock(target_proc);
+ 	}
++
++	if (target_thread)
++		binder_thread_dec_tmpref(target_thread);
++
+ 	if (trace_binder_txn_latency_free_enabled())
+ 		binder_txn_latency_free(t);
+ 	/*

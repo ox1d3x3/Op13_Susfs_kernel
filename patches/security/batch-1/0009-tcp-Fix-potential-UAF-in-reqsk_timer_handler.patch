@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:44 +0800
+Subject: [PATCH] tcp: Fix potential UAF in reqsk_timer_handler().
+
+commit 97c8a3c1f73d828de43a5a88e8a9a143efb2b661 upstream.
+Linux 6.6-stable commit c130cc5f70b1f8f1f8f18432dfdc90ac59673f31
+---
+ net/ipv4/inet_connection_sock.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/ipv4/inet_connection_sock.c b/net/ipv4/inet_connection_sock.c
+index 7f2a857a3..76c441478 100644
+--- a/net/ipv4/inet_connection_sock.c
++++ b/net/ipv4/inet_connection_sock.c
+@@ -1098,7 +1098,7 @@ static void reqsk_timer_handler(struct timer_list *t)
+ 
+ 		if (!inet_ehash_insert(req_to_sk(nreq), req_to_sk(oreq), NULL)) {
+ 			/* delete timer */
+-			__inet_csk_reqsk_queue_drop(sk_listener, nreq, true);
++			__inet_csk_reqsk_queue_drop(sk_listener, nreq, false);
+ 			goto no_ownership;
+ 		}
+ 

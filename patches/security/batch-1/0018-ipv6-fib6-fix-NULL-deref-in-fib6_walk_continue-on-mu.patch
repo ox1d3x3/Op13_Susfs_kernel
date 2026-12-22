@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:50 +0800
+Subject: [PATCH] ipv6: fib6: fix NULL deref in fib6_walk_continue() on
+ multi-batch dump
+
+commit 9facb861dc6b9b9ea9793ef5032a9a826f7a4229 upstream.
+Linux 6.6-stable commit 27210d433a8c5fe6bf7278a04bbaeb49a81d0290
+---
+ net/ipv6/ip6_fib.c | 17 ++++++++---------
+ 1 file changed, 8 insertions(+), 9 deletions(-)
+
+diff --git a/net/ipv6/ip6_fib.c b/net/ipv6/ip6_fib.c
+index 81de4c0ec..4c7350cad 100644
+--- a/net/ipv6/ip6_fib.c
++++ b/net/ipv6/ip6_fib.c
+@@ -624,11 +624,11 @@ static int inet6_dump_fib(struct sk_buff *skb, struct netlink_callback *cb)
+ 	const struct nlmsghdr *nlh = cb->nlh;
+ 	struct net *net = sock_net(skb->sk);
+ 	unsigned int h, s_h;
+-	unsigned int e = 0, s_e;
+ 	struct fib6_walker *w;
+ 	struct fib6_table *tb;
+ 	struct hlist_head *head;
+ 	int res = 0;
++	u32 s_id;
+ 
+ 	if (cb->strict_check) {
+ 		int err;
+@@ -686,25 +686,24 @@ static int inet6_dump_fib(struct sk_buff *skb, struct netlink_callback *cb)
+ 	}
+ 
+ 	s_h = cb->args[0];
+-	s_e = cb->args[1];
++	s_id = cb->args[1];
+ 
+ 	rcu_read_lock();
+-	for (h = s_h; h < FIB6_TABLE_HASHSZ; h++, s_e = 0) {
+-		e = 0;
++	for (h = s_h; h < FIB6_TABLE_HASHSZ; h++, s_id = 0) {
+ 		head = &net->ipv6.fib_table_hash[h];
+ 		hlist_for_each_entry_rcu(tb, head, tb6_hlist) {
+-			if (e < s_e)
+-				goto next;
++			if (s_id && tb->tb6_id != s_id)
++				continue;
++
++			s_id = 0;
++			cb->args[1] = tb->tb6_id;
+ 			res = fib6_dump_table(tb, skb, cb);
+ 			if (res != 0)
+ 				goto out_unlock;
+-next:
+-			e++;
+ 		}
+ 	}
+ out_unlock:
+ 	rcu_read_unlock();
+-	cb->args[1] = e;
+ 	cb->args[0] = h;
+ out:
+ 	res = res < 0 ? res : skb->len;

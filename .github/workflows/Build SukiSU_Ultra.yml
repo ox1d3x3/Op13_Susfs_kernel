@@ -16,7 +16,7 @@ env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_sukisu_cctv18
   # v115 pins (reproducible build).
   # Single version label for file names, banner, artifact and summary.
-  OX_VERSION: "v117"
+  OX_VERSION: "v118"
   CCTV18_ASSETS_REF: "1f68e2c058416a79dcdc5f5052000d8b7d3e7d36"
   CCTV18_KERNEL_COMMIT: "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   # Flasher (AnyKernel3) branding -- matches the release template.
@@ -708,6 +708,18 @@ jobs:
           apply_security_patch posix-cpu-timers-uaf \
             "$GITHUB_WORKSPACE/patches/security/posix-cpu-timers-uaf.patch" \
             timer_lock_sighand kernel/time/posix-cpu-timers.c
+          # Reviewed 6.6-stable backports made for this exact source. No fuzz allowed.
+          # Set OX_SECURITY_BATCHES to "" to build without them (for bisecting).
+          for batch in ${OX_SECURITY_BATCHES-batch-1}; do
+            for file in "$GITHUB_WORKSPACE/patches/security/$batch"/*.patch; do
+              subject="$(sed -n 's/^Subject: \[PATCH\] //p' "$file" | head -1)"
+              if ! patch -p1 -N -F0 < "$file" > "$GITHUB_WORKSPACE/_ox_debug/sec-last.log" 2>&1; then
+                cat "$GITHUB_WORKSPACE/_ox_debug/sec-last.log"
+                echo "::error::$batch/$(basename "$file") does not apply."; exit 1
+              fi
+              echo "$subject" | tee -a "$GITHUB_WORKSPACE/_ox_debug/security-patches.txt"
+            done
+          done
 
           # ---- v114: driver/SUSFS pairing check ----
           # The su hook is guarded in fs/exec.c. CCTV18 SUSFS 525c450 renamed that
@@ -1485,6 +1497,9 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/check-vendor-symbols.sh" out/System.map \
             android/abi_gki_aarch64_oplus android/abi_gki_aarch64_qcom | tee "$GITHUB_WORKSPACE/_ox_debug/vendor-symbols.txt"
 
+          python3 "$GITHUB_WORKSPACE/scripts/feature_overview.py" out/.config \
+            "$GITHUB_WORKSPACE/artifacts/FEATURES.md" "SukiSU Nova" "$OX_VERSION" "$GITHUB_WORKSPACE/_ox_debug/security-patches.txt"
+
           image="out/arch/arm64/boot/Image"
           if [ ! -s "$image" ]; then
             echo "::error::Kernel Image was not produced."
@@ -1759,6 +1774,7 @@ jobs:
           EOF
           sed -i 's/^          //' ak3_work/OX_CCTV18_CLEAN_BUILD_INFO.txt
 
+          cp -f artifacts/FEATURES.md ak3_work/FEATURES.md
           zip_name="AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_${{ env.OX_VERSION }}_${{ github.run_number }}_FLASH_THIS.zip"
           ( cd ak3_work && zip -r9 "../artifacts/$zip_name" . >/dev/null )
           sha256sum "artifacts/$zip_name" | tee "artifacts/$zip_name.sha256"
@@ -1836,6 +1852,8 @@ jobs:
               echo ""
               echo "## Outputs"
               find artifacts -maxdepth 1 -type f -printf '- `%f`\n' 2>/dev/null | sort
+              echo ""
+              cat artifacts/FEATURES.md 2>/dev/null || true
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 

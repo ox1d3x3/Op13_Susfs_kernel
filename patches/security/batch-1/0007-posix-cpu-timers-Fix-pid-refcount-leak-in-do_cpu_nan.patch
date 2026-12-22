@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:42 +0800
+Subject: [PATCH] posix-cpu-timers: Fix pid refcount leak in do_cpu_nanosleep()
+ signal path
+
+[ Upstream commit 8ccd731b63a0183ca2b0e18f3ca15864b3f37eda ]
+Linux 6.6-stable commit 5ca4fd63b7adb8c4fd148480274578f031cf66cb
+---
+ kernel/time/posix-cpu-timers.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/kernel/time/posix-cpu-timers.c b/kernel/time/posix-cpu-timers.c
+index 6e0a1c35b..97b80740f 100644
+--- a/kernel/time/posix-cpu-timers.c
++++ b/kernel/time/posix-cpu-timers.c
+@@ -1607,8 +1607,8 @@ static int do_cpu_nanosleep(const clockid_t which_clock, int flags,
+ 		 */
+ 		expires = cpu_timer_getexpires(&timer.it.cpu);
+ 		error = posix_cpu_timer_set(&timer, 0, &zero_it, &it);
+-		if (!error) {
+-			/* Timer is now unarmed, deletion can not fail. */
++		if (error != TIMER_RETRY) {
++			/* Unarmed or target gone (-ESRCH), deletion can not fail. */
+ 			posix_cpu_timer_del(&timer);
+ 		} else {
+ 			while (error == TIMER_RETRY) {
