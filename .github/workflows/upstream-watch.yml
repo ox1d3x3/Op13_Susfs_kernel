@@ -1,0 +1,57 @@
+name: Upstream Watch
+
+# Compares our pinned commits with upstream once a week and keeps ONE issue
+# up to date. It comments (which notifies) only when the "Needs a decision"
+# list changes, for example when a root manager moves to a new UAPI version.
+# It never changes a pin and never starts a build.
+
+on:
+  schedule:
+    - cron: "23 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Compare pins
+        id: cmp
+        run: python3 scripts/upstream_watch.py report.md urgent.txt | tee -a "$GITHUB_OUTPUT"
+
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRIFT: ${{ steps.cmp.outputs.drift }}
+        run: |
+          set -euo pipefail
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          mark="$(sha256sum urgent.txt | cut -c1-16)"
+          printf '\n<!-- urgent:%s -->\n' "$mark" >> report.md
+          title="Upstream changes to review"
+          num="$(gh issue list --state open --author "github-actions[bot]" --json number,title \
+                 --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          if [ "$DRIFT" != "true" ]; then
+            [ -z "$num" ] || gh issue close "$num" --comment "All pins match upstream again."
+            exit 0
+          fi
+          if [ -z "$num" ]; then
+            gh issue create --title "$title" --body-file report.md
+            exit 0
+          fi
+          old="$(gh issue view "$num" --json body --jq .body | sed -n 's/.*urgent:\([0-9a-f]*\).*/\1/p')"
+          gh issue edit "$num" --body-file report.md
+          if [ "$old" != "$mark" ] && [ -s urgent.txt ]; then
+            { echo "Something new needs a decision:"; echo; sed 's/^/- /' urgent.txt; } | gh issue comment "$num" --body-file -
+          fi
