@@ -1,0 +1,29 @@
+name: X1 Kernel Manager
+
+on:
+  push:
+    paths: ["module/**", ".github/workflows/module.yml"]
+  pull_request:
+    paths: ["module/**", ".github/workflows/module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Test
+        run: sh module/tests/run.sh
+      - name: Build zip
+        run: module/build.sh dist
+      - name: Upload zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: X1KernelManager
+          path: dist/*.zip
+          if-no-files-found: error
