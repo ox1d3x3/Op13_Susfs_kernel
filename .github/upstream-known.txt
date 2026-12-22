@@ -1,0 +1,3 @@
+# Upstream differences you already know about, one per line, copied from the report.
+# Nova: main is UAPI 7 without SUSFS; we stay on builtin (UAPI 6) until it moves.
+SukiSU Nova driver: we ship UAPI 6, `main` is on UAPI 7. New managers may report "kernel update required".
