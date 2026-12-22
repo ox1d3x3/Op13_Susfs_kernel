@@ -1,6 +1,6 @@
 id=ox_op13_kernel_manager
 name=X1 Kernel Manager
-version=2.18.1
-versionCode=2181
+version=2.18.2
+versionCode=2182
 author=@ox1d3x3
 description=OP13 kernel manager for BakaSU / SukiSU Nova builds (SUSFS v2.4.0). Profiles, ZRAM, RAM Expansion, charging, live stats; one-tap app optimisation (speed-profile) that suggests itself after an OTA or kernel change; a SUSFS privacy engine (paths, maps, mounts, uname, root-app UID and data-folder hiding); integrity coordination with TrickyStore / keybox / Play Integrity Fix; SOTER key fixer.

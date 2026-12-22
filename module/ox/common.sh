@@ -1041,7 +1041,14 @@ charge_apply_mode() {
     normal)
       case "$kind" in
         bypass) echo 0 > "$node" 2>/dev/null || true ;;
-        enable) echo 1 > "$node" 2>/dev/null || true ;;
+        enable)
+          # v2.18.2: charge_disable is inverse. Writing 1 here (every boot, in the
+          # default "normal" mode) switched charging OFF on phones that only have it.
+          case "$(basename "$node")" in
+            charge_disable) echo 0 > "$node" 2>/dev/null || true ;;
+            *) echo 1 > "$node" 2>/dev/null || true ;;
+          esac
+          ;;
         suspend) echo 0 > "$node" 2>/dev/null || true ;;
       esac
       log "CHG: mode=normal kind=$kind node=$node online=$online"
@@ -1163,8 +1170,8 @@ fmt_bytes_gb() {
   if have awk; then
     awk -v b="$b" 'BEGIN{
       gib=1073741824; mib=1048576;
-      if (b>=gib) { printf "%.0fGB", (b/gib)+0.5; }
-      else if (b>=mib) { printf "%.0fMB", (b/mib)+0.5; }
+      if (b>=gib) { printf "%.0fGB", b/gib; }
+      else if (b>=mib) { printf "%.0fMB", b/mib; }
       else { printf "%dB", b; }
     }'
     return 0

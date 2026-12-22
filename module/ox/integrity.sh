@@ -118,7 +118,9 @@ integ_remove_target() {
   p="${1:-}"; [ -z "$p" ] && { echo "usage: integ remove-target <package>"; return 2; }
   mkdir -p "$STATE_DIR" 2>/dev/null || true
   [ -f "$TARGET_APPS_FILE" ] || integ_default_targets > "$TARGET_APPS_FILE"
-  grep -vxF "$p" "$TARGET_APPS_FILE" > "$TARGET_APPS_FILE.tmp" 2>/dev/null && mv -f "$TARGET_APPS_FILE.tmp" "$TARGET_APPS_FILE"
+  # v2.18.2: grep exits 1 when no line is left, so the last target could not be removed
+  grep -vxF "$p" "$TARGET_APPS_FILE" > "$TARGET_APPS_FILE.tmp" 2>/dev/null
+  [ -f "$TARGET_APPS_FILE.tmp" ] && mv -f "$TARGET_APPS_FILE.tmp" "$TARGET_APPS_FILE"
   echo "target removed: $p"
 }
 
