@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:42 +0800
+Subject: [PATCH] posix-cpu-timers: Fix pid refcount leak in do_cpu_nanosleep()
+ error path
+
+commit 87bd2ad568e15b90d5f7d4bcd70342d05dad649c upstream.
+Linux 6.6-stable commit e5ffc638faf5dc7d9dc85c9a95e10bf97442e0c0
+---
+ kernel/time/posix-cpu-timers.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/kernel/time/posix-cpu-timers.c b/kernel/time/posix-cpu-timers.c
+index 66e6ace0d..6e0a1c35b 100644
+--- a/kernel/time/posix-cpu-timers.c
++++ b/kernel/time/posix-cpu-timers.c
+@@ -1577,6 +1577,7 @@ static int do_cpu_nanosleep(const clockid_t which_clock, int flags,
+ 		spin_lock_irq(&timer.it_lock);
+ 		error = posix_cpu_timer_set(&timer, flags, &it, NULL);
+ 		if (error) {
++			posix_cpu_timer_del(&timer);
+ 			spin_unlock_irq(&timer.it_lock);
+ 			return error;
+ 		}

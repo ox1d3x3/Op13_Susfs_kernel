@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:51 +0800
+Subject: [PATCH] ipv6: Fix null-ptr-deref in fib6_nh_mtu_change().
+
+[ Upstream commit 46c3b8191aad3d032776bf3bebf03efdf5f4b905 ]
+Linux 6.6-stable commit 302d57ed7872838b40e56a868fb4c7da7da606e9
+---
+ net/ipv6/route.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/net/ipv6/route.c b/net/ipv6/route.c
+index 1109eb590..10c7a3531 100644
+--- a/net/ipv6/route.c
++++ b/net/ipv6/route.c
+@@ -4945,6 +4945,9 @@ static int fib6_nh_mtu_change(struct fib6_nh *nh, void *_arg)
+ 		struct inet6_dev *idev = __in6_dev_get(arg->dev);
+ 		u32 mtu = f6i->fib6_pmtu;
+ 
++		if (!idev)
++			return 0;
++
+ 		if (mtu >= arg->mtu ||
+ 		    (mtu < arg->mtu && mtu == idev->cnf.mtu6))
+ 			fib6_metric_set(f6i, RTAX_MTU, arg->mtu);

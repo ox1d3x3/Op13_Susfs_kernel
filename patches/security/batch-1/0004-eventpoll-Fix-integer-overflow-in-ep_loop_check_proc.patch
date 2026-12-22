@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:40 +0800
+Subject: [PATCH] eventpoll: Fix integer overflow in ep_loop_check_proc()
+
+commit fdcfce93073d990ed4b71752e31ad1c1d6e9d58b upstream.
+Linux 6.6-stable commit 5f8463e437205e5eb6ff489fc6139a850fc1cee7
+---
+ fs/eventpoll.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/fs/eventpoll.c b/fs/eventpoll.c
+index 6b531caf7..bd314f62a 100644
+--- a/fs/eventpoll.c
++++ b/fs/eventpoll.c
+@@ -1914,7 +1914,8 @@ static int ep_poll(struct eventpoll *ep, struct epoll_event __user *events,
+  * @ep: the &struct eventpoll to be currently checked.
+  * @depth: Current depth of the path being checked.
+  *
+- * Return: depth of the subtree, or INT_MAX if we found a loop or went too deep.
++ * Return: depth of the subtree, or a value bigger than EP_MAX_NESTS if we found
++ * a loop or went too deep.
+  */
+ static int ep_loop_check_proc(struct eventpoll *ep, int depth)
+ {
+@@ -1933,7 +1934,7 @@ static int ep_loop_check_proc(struct eventpoll *ep, int depth)
+ 			struct eventpoll *ep_tovisit;
+ 			ep_tovisit = epi->ffd.file->private_data;
+ 			if (ep_tovisit == inserting_into || depth > EP_MAX_NESTS)
+-				result = INT_MAX;
++				result = EP_MAX_NESTS+1;
+ 			else
+ 				result = max(result, ep_loop_check_proc(ep_tovisit, depth + 1) + 1);
+ 			if (result > EP_MAX_NESTS)

@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:05:38 +0800
+Subject: [PATCH] binder: fix UAF in binder_thread_release()
+
+commit 114a116aaa5f0295376cdf12da743c5bce3b20ce upstream.
+Linux 6.6-stable commit faa070c7ad8ba25dcd0b12d7cdbb419e336f5391
+Ported: context differs by one Android vendor hook line.
+---
+ drivers/android/binder.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/android/binder.c b/drivers/android/binder.c
+index 35643b088..d0d9a06e6 100755
+--- a/drivers/android/binder.c
++++ b/drivers/android/binder.c
+@@ -1834,7 +1834,11 @@ static void binder_txn_latency_free(struct binder_transaction *t)
+ 
+ static void binder_free_transaction(struct binder_transaction *t)
+ {
+-	struct binder_proc *target_proc = t->to_proc;
++	struct binder_proc *target_proc;
++
++	spin_lock(&t->lock);
++	target_proc = t->to_proc;
++	spin_unlock(&t->lock);
+ 
+ 	trace_android_vh_free_oem_binder_struct(t);
+ 	if (target_proc) {
