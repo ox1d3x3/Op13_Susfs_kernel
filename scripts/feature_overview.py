@@ -53,6 +53,7 @@ GROUPS = [
     ]),
     ("Other", [
         ("Re:Kernel", "REKERNEL", "for Freezer / NoActive"),
+        ("AutoFDO", "AUTOFDO_CLANG", "tuned with Google's real-phone profile"),
         ("ThinLTO", "LTO_CLANG_THIN", ""),
         ("Optimised for speed (-O2)", "CC_OPTIMIZE_FOR_PERFORMANCE", ""),
     ]),

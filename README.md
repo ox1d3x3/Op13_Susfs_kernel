@@ -1,7 +1,7 @@
 <!--
   Op13_Susfs_kernel — README
   Repo: ox1d3x3/Op13_Susfs_kernel
-  README revision: 2026-12-22 (ColorOS 17 Global / Android 17 · BakaSU v115 · SukiSU Nova v118 · SUSFS v2.4.0)
+  README revision: 2026-12-22 (ColorOS 17 Global / Android 17 · BakaSU v116 · SukiSU Nova v119 · SUSFS v2.4.0)
 -->
 
 <h1 align="center">If This Kernel is useful to you, a ⭐ helps others find it.</h1>
@@ -14,10 +14,10 @@
 
 <!-- Build lanes -->
 <a href="../../actions/workflows/Build_ReSukiSU.yml">
-  <img alt="BakaSU build" src="https://img.shields.io/badge/build-BakaSU%20v115-0A84FF?style=flat-square&logo=github" />
+  <img alt="BakaSU build" src="https://img.shields.io/badge/build-BakaSU%20v116-0A84FF?style=flat-square&logo=github" />
 </a>
 <a href="../../actions/workflows/Build%20SukiSU_Ultra.yml">
-  <img alt="SukiSU Nova build" src="https://img.shields.io/badge/build-SukiSU%20Nova%20v118-0A84FF?style=flat-square&logo=github" />
+  <img alt="SukiSU Nova build" src="https://img.shields.io/badge/build-SukiSU%20Nova%20v119-0A84FF?style=flat-square&logo=github" />
 </a>
 
 <br/>
@@ -84,7 +84,7 @@ CCTV18 OP13 source, toolchain and SUSFS tree:
 > [`docs/deprecated/Build_KSUN.yml.deprecated`](./docs/deprecated/Build_KSUN.yml.deprecated)).
 > See [`docs/deprecated/WHY_KSUN_DEPRECATED.md`](./docs/deprecated/WHY_KSUN_DEPRECATED.md).
 
-> **Current build line: BakaSU `v115` · SukiSU Nova `v118`** — SUSFS v2.4.0,
+> **Current build line: BakaSU `v116` · SukiSU Nova `v119`** — SUSFS v2.4.0,
 > latest drivers, ColorOS 17 **Global** stock uname. See
 > [`docs/RELEASE_v115_v112.md`](./docs/RELEASE_v115_v112.md).
 
@@ -128,6 +128,7 @@ several times.
 | `kernel_name` | Display banner shown by the flasher | lane name |
 | `zram_module` / `zram_comp` | Stock ZRAM module layout (`=m`, recovery‑safe) with LZ4 built in / preferred runtime compressor | On / `lz4` |
 | `lz4_zram_patch` | Extra LZ4 ZRAM patch (touches kernel headers → KMI risk) | Off |
+| `autofdo` | Optimise with Google's real-phone profile (AutoFDO). `Off` gives the same kernel as v115/v118 | On |
 | `bbr` | TCP BBR (`On` = available, `Default` = default congestion control) | On |
 | `proxy` | Netfilter extras (HL target/match, IP_SET) | On |
 | `adios` / `rekernel` / `bbg` | ADIOS I/O scheduler / Re:Kernel / Baseband‑Guard | On |
