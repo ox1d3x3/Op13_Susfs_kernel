@@ -11,6 +11,8 @@ env:
   CCTV18_COMMON_REPO: cctv18/android_kernel_common_oneplus_sm8750
   CCTV18_KERNEL_REF: oneplus/sm8750_b_16.0.0_oneplus_13_6.6.118
   CCTV18_TOOLCHAIN_RELEASE: LLVM-Clang18-r510928
+  OX_CLANG_SHA256: "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
+  OX_BUILD_TOOLS_SHA256: "9a1a48cdbaababdfbbec9bee06198c60eb12369188b0f24428fb790c488d00ec"
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_resukisu_cctv18
   # v112 pins (reproducible build). Change deliberately, in pairs where noted.
   # Single version label for file names, banner, artifact and summary.

@@ -9,9 +9,11 @@ map="$1"; shift
 exported="$(mktemp)"; trap 'rm -f "$exported"' EXIT
 sed -n 's/^.* __ksymtab_\([A-Za-z0-9_]*\)$/\1/p' "$map" | sort -u > "$exported"
 [ "$(wc -l < "$exported")" -gt 1000 ] || { echo "::error::$map has no usable export table"; exit 1; }
+# Exported by rfkill.ko and libarc4.ko, which GKI ships as modules (modules.bzl).
+in_gki_modules='^(rfkill_[a-z_]+|arc4_(crypt|setkey))$'
 rc=0
 for list in "$@"; do
-  wanted="$(sed 's/[[:space:]]//g' "$list" | grep -vE '^(\[|#|$)' | sort -u)"
+  wanted="$(sed 's/[[:space:]]//g' "$list" | grep -vE '^(\[|#|$)' | grep -vE "$in_gki_modules" | sort -u)"
   missing="$(comm -23 <(printf '%s\n' "$wanted") "$exported")"
   total="$(printf '%s\n' "$wanted" | wc -l)"
   if [ -n "$missing" ]; then
