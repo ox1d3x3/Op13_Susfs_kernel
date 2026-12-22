@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>X1 Kernel Manager</title>
+  <style>
+    /* ================== X1 Kernel Manager UI ==================
+       Instrument-panel theme. Plain CSS only: no color-mix(), no env(),
+       no :has() -- everything here is supported by the Android WebView.
+       All class names from earlier versions are preserved so the existing
+       JS keeps working unchanged. */
+
+    :root{
+      --bg:#eef1f6; --bg2:#e4e9f2;
+      --card:#ffffff; --card2:#f7f9fc;
+      --text:#121722; --muted:rgba(18,23,34,.60); --faint:rgba(18,23,34,.40);
+      --border:rgba(18,23,34,.12); --hair:rgba(18,23,34,.07);
+      --shadow:0 1px 2px rgba(16,24,40,.06),0 12px 28px rgba(16,24,40,.08);
+      --control:#fff;
+      --accent:#5b3df5; --accent2:#7c5cff; --accentSoft:rgba(91,61,245,.10);
+      --ok:#0f9d6e; --okSoft:rgba(15,157,110,.12);
+      --warn:#b7791f; --warnSoft:rgba(183,121,31,.13);
+      --danger:#d23f57;
+      --readout:#f4f6fb;
+      color-scheme:light;
+    }
+    @media (prefers-color-scheme:dark){
+      :root{
+        --bg:#0d1017; --bg2:#090b11;
+        --card:#151a24; --card2:#1b2130;
+        --text:#e9edf6; --muted:rgba(233,237,246,.62); --faint:rgba(233,237,246,.38);
+        --border:rgba(255,255,255,.10); --hair:rgba(255,255,255,.06);
+        --shadow:0 1px 2px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.45);
+        --control:#1b2130;
+        --accent:#7c5cff; --accent2:#9a80ff; --accentSoft:rgba(124,92,255,.16);
+        --ok:#22d3ee; --okSoft:rgba(34,211,238,.14);
+        --warn:#f5a524; --warnSoft:rgba(245,165,36,.15);
+        --danger:#fb7185;
+        --readout:#0f131c;
+        color-scheme:dark;
+      }
+    }
+    :root[data-theme="light"]{
+      --bg:#eef1f6; --bg2:#e4e9f2; --card:#fff; --card2:#f7f9fc;
+      --text:#121722; --muted:rgba(18,23,34,.60); --faint:rgba(18,23,34,.40);
+      --border:rgba(18,23,34,.12); --hair:rgba(18,23,34,.07);
+      --shadow:0 1px 2px rgba(16,24,40,.06),0 12px 28px rgba(16,24,40,.08);
+      --control:#fff; --accent:#5b3df5; --accent2:#7c5cff; --accentSoft:rgba(91,61,245,.10);
+      --ok:#0f9d6e; --okSoft:rgba(15,157,110,.12); --warn:#b7791f; --warnSoft:rgba(183,121,31,.13);
+      --danger:#d23f57; --readout:#f4f6fb; color-scheme:light;
+    }
+    :root[data-theme="dark"]{
+      --bg:#0d1017; --bg2:#090b11; --card:#151a24; --card2:#1b2130;
+      --text:#e9edf6; --muted:rgba(233,237,246,.62); --faint:rgba(233,237,246,.38);
+      --border:rgba(255,255,255,.10); --hair:rgba(255,255,255,.06);
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.45);
+      --control:#1b2130; --accent:#7c5cff; --accent2:#9a80ff; --accentSoft:rgba(124,92,255,.16);
+      --ok:#22d3ee; --okSoft:rgba(34,211,238,.14); --warn:#f5a524; --warnSoft:rgba(245,165,36,.15);
+      --danger:#fb7185; --readout:#0f131c; color-scheme:dark;
+    }
+
+    *{box-sizing:border-box}
+    html{-webkit-text-size-adjust:100%}
+    body{
+      margin:0; padding:0 16px 40px;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+      background:var(--bg); color:var(--text);
+      font-size:15px; line-height:1.45;
+      -webkit-font-smoothing:antialiased;
+    }
+    .wrap{max-width:760px;margin:0 auto}
+
+    /* ---------- masthead ---------- */
+    .top{
+      display:flex;align-items:center;gap:12px;justify-content:space-between;
+      padding:18px 2px 12px;
+    }
+    .brand h1{
+      font-size:20px;margin:0;letter-spacing:-.02em;font-weight:650;
+      display:flex;align-items:center;gap:9px;
+    }
+    .brand h1:before{
+      content:"";width:9px;height:9px;border-radius:50%;
+      background:var(--ok);box-shadow:0 0 0 3px var(--okSoft);flex:0 0 9px;
+    }
+    .brand p{margin:5px 0 0 18px;color:var(--muted);font-size:12.5px}
+    .badge{
+      border:1px solid var(--border);border-radius:8px;padding:6px 10px;
+      color:var(--muted);font-size:11px;background:var(--card);
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+      letter-spacing:.04em;white-space:nowrap;
+    }
+
+    /* ---------- navigation: all six visible, no sideways scrolling ---------- */
+    .menu{
+      position:sticky;top:0;z-index:20;
+      display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+      margin:0 -4px 18px;padding:8px;
+      background:var(--card);border:1px solid var(--border);
+      border-radius:16px;box-shadow:var(--shadow);
+    }
+    .menu button{
+      width:100%;display:flex;flex-direction:column;align-items:center;gap:5px;
+      background:transparent;border:1px solid transparent;box-shadow:none;
+      border-radius:11px;padding:9px 4px 8px;
+      font-size:11.5px;font-weight:600;letter-spacing:.01em;
+      color:var(--muted);cursor:pointer;line-height:1.1;
+      transition:background .16s,color .16s,border-color .16s;
+    }
+    .menu button svg{width:19px;height:19px;stroke:currentColor;fill:none;
+      stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+    .menu button[aria-selected="true"]{
+      background:var(--accentSoft);color:var(--accent);
+      border-color:var(--accentSoft);
+    }
+    .menu button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+    /* ---------- sections ---------- */
+    .sect{display:none}
+    .sect.on{display:block;animation:secIn .18s ease-out}
+    @keyframes secIn{from{opacity:0}to{opacity:1}}
+
+    /* ---------- cards ---------- */
+    .card{
+      background:var(--card);border:1px solid var(--border);
+      border-radius:16px;box-shadow:var(--shadow);
+      padding:16px 16px 17px;margin:0 0 14px;
+    }
+    .title2{
+      font-size:15.5px;margin:0 0 4px;font-weight:650;letter-spacing:-.01em;
+      display:flex;align-items:center;gap:8px;
+    }
+    .card > .title2 + .s,
+    .card > .title2 + .hint{margin-top:0;margin-bottom:13px}
+    /* description paragraph directly under a card title: quieter than body copy */
+    .card > .s{display:block;font-size:12.5px;color:var(--muted);line-height:1.5;max-width:62ch}
+    .card > .hint{max-width:62ch}
+    /* secondary actions: only the first button in a row reads as primary */
+    .row > button + button{background:var(--card2);border-color:var(--border);color:var(--text)}
+    .row > button + button:hover{filter:none;background:var(--control);border-color:var(--accent)}
+
+    /* ---------- controls ---------- */
+    .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:11px}
+    .field{min-width:0}
+    label{display:block;font-size:12px;color:var(--muted);margin:8px 0 6px;font-weight:500}
+    select,button,input[type=text]{
+      width:100%;border-radius:11px;border:1px solid var(--border);
+      background:var(--control);color:var(--text);
+      padding:12px;font-size:14.5px;font-family:inherit;outline:none;
+    }
+    input[type=text]::placeholder{color:var(--faint)}
+    select:focus-visible,button:focus-visible,input[type=text]:focus-visible{
+      outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent);
+    }
+    button{
+      background:var(--accent);border-color:var(--accent);color:#fff;
+      font-weight:600;cursor:pointer;letter-spacing:.005em;
+      transition:filter .15s,transform .06s;
+    }
+    button:hover{filter:brightness(1.06)}
+    button:active{transform:translateY(1px)}
+    button.good{background:var(--ok);border-color:var(--ok);color:#06231c}
+    :root[data-theme="light"] button.good{color:#fff}
+    @media (prefers-color-scheme:light){:root:not([data-theme="dark"]) button.good{color:#fff}}
+    button.warn{background:var(--warn);border-color:var(--warn);color:#241701}
+    button.ghost{background:var(--card2);border-color:var(--border);color:var(--text);font-weight:600}
+    .smallbtn{width:auto;min-width:120px;padding:10px 13px;font-size:13px;border-radius:10px}
+    /* in an action strip, only the first button is primary; the rest are quiet */
+    .actions > button + button,
+    .actions > .smallbtn + .smallbtn{background:var(--card2);border-color:var(--border);color:var(--text)}
+    .actions > button + button:hover{filter:none;border-color:var(--accent)}
+    /* ensure native select text stays legible on the tinted control */
+    select{color:var(--text);background-color:var(--control)}
+    select option{color:var(--text);background:var(--card)}
+    .actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:11px}
+
+    .hint{color:var(--muted);font-size:12.5px;margin-top:9px;line-height:1.5}
+    .hint b{color:var(--text);font-weight:600}
+    .dangerText{color:var(--danger)}
+
+    /* ---------- readout / mono output ---------- */
+    .mono{
+      font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+      font-size:12px;line-height:1.55;font-variant-numeric:tabular-nums;
+      background:var(--readout);border:1px solid var(--hair);
+      border-radius:12px;padding:13px;margin-top:11px;
+      white-space:pre-wrap;overflow-x:auto;color:var(--text);
+    }
+
+    /* ---------- v2.15.0: structured readouts (cards, tiles, meters) ---------- */
+    .uiv{display:grid;gap:10px;margin-top:11px}
+    .uiv.busy{opacity:.55;transition:opacity .2s}
+    .ub{background:var(--card2);border:1px solid var(--hair);border-radius:14px;padding:12px 14px}
+    .ubh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+    .ubt{font-size:14px;font-weight:650;letter-spacing:-.01em}
+    .ubs{font-size:11.5px;color:var(--muted)}
+    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:4px 0 6px}
+    .tile{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;min-width:0}
+    .tile .tl{font-size:11.5px;color:var(--muted)}
+    .tile .tv{font-size:21px;font-weight:700;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .tile .ts{font-size:12px;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
+    .tile.t-ok .tv{color:var(--ok)} .tile.t-warn .tv{color:var(--warn)} .tile.t-bad .tv{color:var(--danger)}
+    .r{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid var(--hair);font-size:13.5px;align-items:baseline}
+    .ubh + .r,.tiles + .r{border-top:0}
+    .r .rl{color:var(--muted);flex:0 0 auto;max-width:44%;min-width:0}
+    .r .rv{flex:1 1 auto;text-align:right;font-weight:550;overflow-wrap:anywhere;min-width:0;font-variant-numeric:tabular-nums}
+    .rv.t-ok::before,.rv.t-warn::before,.rv.t-bad::before,.rv.t-info::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+    .rv.t-ok::before{background:var(--ok)} .rv.t-warn::before{background:var(--warn)} .rv.t-bad::before{background:var(--danger)} .rv.t-info::before{background:var(--accent)}
+    .rv.t-bad{color:var(--danger)}
+    .meter{padding:8px 0;border-top:1px solid var(--hair)}
+    .ubh + .meter{border-top:0}
+    .meter .mh{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+    .meter .mh span:first-child{color:var(--muted)}
+    .meter .mh span:last-child{font-weight:550;text-align:right}
+    .meter .mb{height:7px;border-radius:7px;background:var(--hair);overflow:hidden;margin-top:6px}
+    .meter .mb i{display:block;height:100%;background:var(--accent);border-radius:7px}
+    .meter.t-warn .mb i{background:var(--warn)} .meter.t-bad .mb i{background:var(--danger)} .meter.t-ok .mb i{background:var(--ok)}
+    .chipsrow{padding:8px 0;border-top:1px solid var(--hair)}
+    .ubh + .chipsrow{border-top:0}
+    .chipsrow .cl{font-size:12px;color:var(--muted);margin-bottom:6px}
+    .chips{display:flex;flex-wrap:wrap;gap:6px}
+    .chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--accentSoft);color:var(--text);overflow-wrap:anywhere}
+    .chips.t-ok .chip{background:var(--okSoft)} .chips.t-warn .chip{background:var(--warnSoft)} .chips.t-bad .chip{background:rgba(210,63,87,.14)}
+    .note{font-size:13px;line-height:1.45;padding:9px 11px;border-radius:10px;margin-top:8px;background:var(--hair)}
+    .note.t-ok{background:var(--okSoft)} .note.t-warn{background:var(--warnSoft)} .note.t-bad{background:rgba(210,63,87,.14)} .note.t-info{background:var(--accentSoft)}
+    .uiv .empty{color:var(--muted);font-size:13px;padding:4px 2px}
+    .pill{
+      display:inline-block;padding:5px 10px;border-radius:7px;
+      border:1px solid var(--border);color:var(--muted);font-size:11.5px;
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    }
+
+    /* ---------- switches ---------- */
+    .sw{position:relative;display:inline-block;width:46px;height:28px;flex:0 0 46px}
+    .sw input{position:absolute;opacity:0;width:0;height:0;margin:0}
+    .sw .sl{
+      position:absolute;top:0;left:0;right:0;bottom:0;background:var(--border);
+      border-radius:28px;cursor:pointer;transition:background .22s;
+    }
+    .sw .sl:before{
+      content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;
+      background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.3);
+      transition:transform .22s;
+    }
+    .sw input:checked + .sl{background:var(--accent)}
+    .sw input:checked + .sl:before{transform:translateX(18px)}
+    .sw input:focus-visible + .sl{outline:2px solid var(--accent);outline-offset:2px}
+
+    .swrow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0}
+    .swrow + .swrow{border-top:1px solid var(--hair)}
+    .swrow .t{font-size:14.5px;line-height:1.3;font-weight:550}
+    .swrow .s{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+
+    /* ---------- v2.14.0: suggestion banner + progress ---------- */
+    .banner{
+      display:none;align-items:center;gap:12px;justify-content:space-between;
+      background:var(--warnSoft);border:1px solid var(--warn);border-radius:14px;
+      padding:12px 14px;margin:0 0 14px;font-size:13.5px;line-height:1.4;
+    }
+    .banner.on{display:flex}
+    .banner b{font-weight:650}
+    .banner button{width:auto;flex:0 0 auto;padding:9px 13px;font-size:13px;border-radius:10px}
+    .prog{height:8px;border-radius:8px;background:var(--hair);overflow:hidden;margin-top:12px}
+    .prog > i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s}
+    .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px;margin-top:11px}
+    .kv span:nth-child(odd){color:var(--muted)}
+    .kv span:nth-child(even){overflow-wrap:anywhere}
+    button:disabled{opacity:.5;cursor:default;filter:none}
+
+    @media (max-width:400px){
+      body{padding:0 12px 36px}
+      .menu{gap:4px;padding:7px}
+      .menu button{font-size:11px;padding:8px 2px}
+      .card{padding:14px;border-radius:14px}
+    }
+    @media (prefers-reduced-motion:reduce){
+      *{animation-duration:.001ms !important;transition-duration:.001ms !important}
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><h1>X1 Kernel Manager</h1><p id="subtitle">OP13 privacy · integrity · optimiser</p></div>
+    <span class="badge">OX1D3X3</span>
+  </div>
+
+  <nav class="menu" role="tablist" aria-label="Sections">
+    <button role="tab" data-sec="dash" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5 6 4-13L16 12h5"/></svg><span>Dashboard</span></button>
+    <button role="tab" data-sec="perf" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20v-7"/><path d="M6 20v-3"/><path d="M18 20v-11"/><path d="M3 20h18"/></svg><span>Performance</span></button>
+    <button role="tab" data-sec="batt" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="16" height="10" rx="2.5"/><path d="M21 10v4"/><path d="M10.5 9.5 8 12.5h3l-2 2.5"/></svg><span>Battery</span></button>
+    <button role="tab" data-sec="hide" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/></svg><span>Hiding</span></button>
+    <button role="tab" data-sec="integ" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.5-7 9-4.1-1.5-7-4.8-7-9V6l7-3Z"/><path d="M9 12l2 2 4-4"/></svg><span>Integrity</span></button>
+    <button role="tab" data-sec="sys" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg><span>System</span></button>
+  </nav>
+
+  <section class="sect on" id="sec-dash" role="tabpanel">
+  <div class="banner" id="dexBanner"><span id="dexBannerText"></span><button id="dexBannerGo">Open</button></div>
+  <div class="card">
+    <div class="title2">Device</div>
+    <div class="hint" style="margin-bottom:10px">Live snapshot of the device, kernel, root and resources.</div>
+    <div class="row"><button id="btnDevice">Refresh device info</button></div>
+    <div class="mono" id="device">Loading...</div>
+  </div>
+<div class="card">
+      <div class="title2">Status</div>
+    <div class="mono" id="status">Loading…</div>
+  </div>
+  </section>
+
+  <section class="sect" id="sec-perf" role="tabpanel">
+
+<div class="card">
+    <div class="title2">Daily-driver controls</div>
+    <div class="row">
+      <div class="field">
+        <label>Profile</label>
+        <select id="profile">
+          <option value="battery">Battery · cooler/longer backup</option>
+          <option value="balanced">Balanced · stock style daily</option>
+          <option value="performance">Performance · gaming/responsive</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>TCP congestion control</label>
+        <select id="tcpCc">
+          <option value="auto">Auto / keep current</option>
+          <option value="bbr">BBR if supported</option>
+          <option value="cubic">Cubic</option>
+          <option value="reno">Reno</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Charging mode</label>
+        <select id="charge">
+          <option value="normal">Normal</option>
+          <option value="pause">Pause charging · best-effort</option>
+          <option value="bypass">Bypass charging · best-effort</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Theme</label>
+        <select id="theme">
+          <option value="auto">Auto</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:14px">
+      <button class="good" id="apply">Save & Apply</button>
+      <button class="smallbtn" id="boost">Boost Performance</button>
+      <button class="smallbtn" id="cooldown">Battery/Cool</button>
+      <button class="smallbtn" id="cycle">Cycle Profile</button>
+    </div>
+    <div class="hint">Balanced is the recommended default. Performance is stronger but can increase heat and drain. No unsafe thermal/GPU overclocking is used.</div>
+  </div>
+<div class="card">
+    <div class="title2">ZRAM compression</div>
+    <div class="row">
+      <div class="field">
+        <label>ZRAM algorithm</label>
+        <select id="zramAlg">
+          <option value="system">System/default</option>
+          <option value="lz4">lz4 · best daily driver speed</option>
+          <option value="zstd">zstd · stronger compression</option>
+          <option value="lzo">lzo</option>
+          <option value="lzo-rle">lzo-rle</option>
+          <option value="lz4k">lz4k</option>
+          <option value="lz4hc">lz4hc</option>
+          <option value="lz4kd">lz4kd</option>
+          <option value="zstdn">zstdn</option>
+          <option value="zstd_o">zstd_o</option>
+          <option value="842">842</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>ZRAM size</label>
+        <select id="zramSize">
+          <option value="orig">Keep current</option>
+          <option value="auto">Auto · 75% RAM</option>
+          <option value="8589934592">8 GB</option>
+          <option value="12884901888">12 GB</option>
+          <option value="17179869184">16 GB</option>
+          <option value="25769803776">24 GB</option>
+        </select>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Force supported fallback</span><span class="s">If your selected algorithm is not available, it falls back safely, usually to lz4.</span></div>
+        <label class="sw"><input id="zramForce" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">ZRAM enabled</span><span class="s">Off reverts to the stock compressor (keeps swap). On uses the algorithm above — lz4 gives true LZ4. Replaces the separate ZRAM zip.</span></div>
+        <label class="sw"><input id="zramEnable" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Profiles can tune ZRAM</span><span class="s">Battery uses 8GB/lz4. Balanced and Performance use auto/lz4.</span></div>
+        <label class="sw"><input id="profileZram" type="checkbox" /><span class="sl"></span></label>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:14px">
+      <button class="good smallbtn" id="applyZram">Force Apply ZRAM Now</button>
+      <button class="smallbtn" id="quickLz4">Quick lz4</button>
+      <button class="smallbtn" id="quickZstd">Quick zstd</button>
+    </div>
+    <div class="hint dangerText">ZRAM changes require swapoff/swap reset. If the phone is under memory pressure, Android may refuse live changes. In that case, save settings and reboot.</div>
+  </div>
+  </section>
+
+  <section class="sect" id="sec-batt" role="tabpanel">
+<div class="card">
+    <div class="actions"><div class="title2" style="margin:0;flex:1">Live monitor</div><span class="pill" id="liveState">Auto-refresh: off</span></div>
+    <div class="actions" style="margin:10px 0 10px">
+      <button class="smallbtn" id="refreshLive">Refresh</button>
+      <div style="min-width:220px;flex:1"><select id="autorefresh"><option value="off">Auto-refresh: Off</option><option value="5000">Auto-refresh: 5s</option><option value="3000">Auto-refresh: 3s</option><option value="1000">Auto-refresh: 1s</option></select></div>
+    </div>
+    <div class="mono" id="live">Loading…</div>
+  </div>
+  </section>
+
+  <section class="sect" id="sec-hide" role="tabpanel">
+<div class="card">
+    <div class="title2">Privacy (hide root from apps)</div>
+    <div class="s" style="margin-bottom:10px">SUSFS hides root traces from apps that scan files, mounts and process maps. It covers every app that is not granted root. Applied at every boot.</div>
+      <div class="swrow">
+        <div><span class="t">Privacy engine</span><span class="s">Master switch. When on, the hide list, map hiding, uname and cmdline spoofing below are applied at every boot.</span></div>
+        <label class="sw"><input id="privEnable" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Spoof uname</span><span class="s">Your kernel already reports a stock-style release. When on, the strings below replace uname for all apps. Leave them empty to keep the real values.</span></div>
+        <label class="sw"><input id="privUname" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="row" style="grid-template-columns:1fr">
+        <div class="field">
+          <label for="unameRel">Kernel release string</label>
+          <input id="unameRel" type="text" placeholder="paste uname -r from a stock ROM" />
+        </div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr">
+        <div class="field">
+          <label for="unameVer">Kernel version string</label>
+          <input id="unameVer" type="text" placeholder="paste uname -v from a stock ROM" />
+        </div>
+      </div>
+      <div class="actions"><button id="btnUnameSave" class="smallbtn">Save uname</button></div>
+      <div class="swrow">
+        <div><span class="t">Hide module maps</span><span class="s">Hides module library files from /proc/self/maps. Libraries a Zygisk loader maps from memory are not covered.</span></div>
+        <label class="sw"><input id="privSusmap" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Mask su in kernel log</span><span class="s">Spoofs the "su" SELinux context in the kernel AVC log so apps reading it can't spot the su domain.</span></div>
+        <label class="sw"><input id="privAvc" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Spoof boot state in /proc/bootconfig</span><span class="s">Off by default. Normal apps cannot read this file, and your bootloader spoof already covers the boot-state properties.</span></div>
+        <label class="sw"><input id="privCmdline" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Hide root apps from priority probes</span><span class="s">SUSFS v2.4.0. Detectors call getpriority() on every app UID to spot running root tools (managers, LSPosed, HMA, Termux, MT, Shizuku). This makes the installed ones look unused to other apps. System services are not affected.</span></div>
+        <label class="sw"><input id="privPrio" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="swrow">
+        <div><span class="t">Hide root apps' data folders</span><span class="s">SUSFS v2.4.0. Detectors check whether folders like /data/user/0/&lt;root app&gt; exist: "permission denied" proves the app is installed. This makes them "not found" for every other app. The root apps themselves are put on the allow-list, so they keep working. Turning it off takes effect after a reboot.</span></div>
+        <label class="sw"><input id="privRootdata" type="checkbox" /><span class="sl"></span></label>
+      </div>
+      <div class="row" style="grid-template-columns:1fr">
+        <div class="field">
+          <label for="prioApps">Extra apps to hide from priority probes (comma separated)</label>
+          <input id="prioApps" type="text" placeholder="com.example.roottool" />
+        </div>
+        <div class="field">
+          <label for="pathAllow">Apps allowed to see hidden paths (optional, comma separated)</label>
+          <input id="pathAllow" type="text" placeholder="empty = hidden from every app (recommended)" />
+        </div>
+      </div>
+      <div class="actions"><button id="btnPrivLists" class="smallbtn">Save lists</button></div>
+      <div class="row">
+        <button id="btnPrivApply">Apply privacy now</button>
+        <button id="btnPrivStatus">Privacy status</button>
+      </div>
+      <div class="mono" id="privacy">-</div>
+    </div>
+<div class="card">
+    <div class="title2">Hardening &amp; SUSFS</div>
+      <div class="swrow">
+        <div><span class="t">SELinux policy hiding</span><span class="s">Masks KSU SELinux contexts and dirty policy rules from detectors. Leave OFF unless needed: forcing kernel features from a module can stop `su` working in shells.</span></div>
+        <label class="sw"><input id="selinuxHide" type="checkbox" /><span class="sl"></span></label>
+      </div>
+        <div class="swrow">
+          <div><span class="t">Classic su (su_compat)</span><span class="s">Lets the kernel answer /system/bin/su so apps like Termux find su. On by default in the driver; enable here if su is missing.</span></div>
+          <label class="sw"><input id="suCompat" type="checkbox" /><span class="sl"></span></label>
+        </div>
+        <div class="swrow">
+          <div><span class="t">Hide mounts from apps</span><span class="s">Removes root-managed mounts from unprivileged app namespaces. WARNING: turning this on marks app/shell processes "umounted", and the SUSFS hook skips the su redirect for those -- it will break `su` in Termux/adb shell.</span></div>
+          <label class="sw"><input id="kUmount" type="checkbox" /><span class="sl"></span></label>
+        </div>
+        <div class="swrow">
+          <div><span class="t">Hide root mounts from detectors</span><span class="s">Registers live KSU/module mounts for per-app unmount via ksud's own umount list. This is what clears the "critical mount signal" finding. Safe on BakaSU and SukiSU Nova.</span></div>
+          <label class="sw"><input id="mountHide" type="checkbox" /><span class="sl"></span></label>
+        </div>
+
+      <div class="row">
+        <button id="btnHardening">Refresh hardening</button>
+        <button id="btnAttest">Attestation check</button>
+        <button id="btnGms">Refresh Play Services</button>
+          <button id="btnSuCheck">Check su</button>
+          <button id="btnDiag">Export diagnostic</button>
+      </div>
+      <div class="mono" id="hardening">-</div>
+    </div>
+    </section>
+
+  <section class="sect" id="sec-integ" role="tabpanel">
+<div class="card">
+    <div class="title2">Attestation preflight</div>
+    <div class="s" style="margin-bottom:10px">Checks for the self-inflicted misconfigurations that make Wallet / Play Integrity fail even when your keybox attests StrongBox &mdash; mainly Google's own packages being hidden. Read-only; it never edits other modules.</div>
+    <div class="row"><button class="good" id="btnPreflight">Run preflight check</button></div>
+    <div class="mono" id="preflight">Tap to scan HMA scope, DenyList and SUSFS paths for over-hiding.</div>
+</div>
+<div class="card">
+    <div class="title2">Privacy &amp; Integrity stack</div>
+    <div class="s" style="margin-bottom:10px">Your attestation tools (TrickyStore, keybox, Play Integrity Fix) handle the hardware/verdict side. This module owns the SUSFS filesystem side and keeps the two in sync. This panel shows the whole stack at a glance.</div>
+    <div class="row">
+      <button class="good" id="btnHarden">One-tap harden</button>
+      <button id="btnIntegStatus">Refresh stack status</button>
+    </div>
+    <div class="mono" id="integ">Tap "Refresh stack status".</div>
+</div>
+<div class="card">
+    <div class="title2">Cooperation with your attestation tools</div>
+    <div class="swrow">
+      <div><span class="t">SUSFS owns filesystem hiding only</span><span class="s">When your attestation stack (TrickyStore/PIF) is present, this keeps SUSFS off the boot-state spoof so the two layers do not fight. Recommended on.</span></div>
+      <label class="sw"><input id="integCoop" type="checkbox" /><span class="sl"></span></label>
+    </div>
+    <div class="swrow">
+      <div><span class="t">Add target apps to TrickyStore</span><span class="s">Off by default. When on, target apps missing from /data/adb/tricky_store/target.txt are added in a separate block. Apps you already listed, in either mode, are never changed.</span></div>
+      <label class="sw"><input id="integSyncTs" type="checkbox" /><span class="sl"></span></label>
+    </div>
+    <div class="hint">Boot state now reads: <span id="vbstate">-</span></div>
+</div>
+<div class="card">
+    <div class="title2">Target apps</div>
+    <div class="s" style="margin-bottom:10px">Apps you want fully hidden from: Wallet, GPay, banking, games. SUSFS hides root from these on the filesystem; syncing to TrickyStore covers their attestation. Add by exact package name.</div>
+    <div class="row">
+      <div class="field" style="grid-column:1/-1">
+        <label for="targetPkg">Package name</label>
+        <input id="targetPkg" type="text" placeholder="com.example.bank" />
+      </div>
+      <button id="btnAddTarget">Add app</button>
+      <button id="btnRemoveTarget">Remove app</button>
+    </div>
+    <div class="mono" id="targets">-</div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnSyncTs">Sync to TrickyStore now</button>
+      <button id="btnGmsRecheck">Re-trigger integrity</button>
+    </div>
+</div>
+    </section>
+
+  <section class="sect" id="sec-sys" role="tabpanel">
+<div class="card" id="dexCard">
+    <div class="title2">App optimisation (speed-profile)</div>
+    <div class="s" style="margin-bottom:10px">Compiles the parts of each app you actually use, the same way Android's idle maintenance does. Run it after an OTA or a fresh ROM install, when apps feel slow until Android gets round to it on its own. It runs in the background (roughly 10&ndash;25 min), pauses if the battery gets hot and stops below 15% unless charging. You can close this page while it runs.</div>
+    <div class="banner" id="dexHint"><span id="dexHintText"></span><button class="ghost" id="dexDismiss">Dismiss</button></div>
+    <div class="row">
+      <button class="good" id="btnDexStart">Optimise apps now</button>
+      <button id="btnDexStop">Stop</button>
+    </div>
+    <div class="prog"><i id="dexBar"></i></div>
+    <div class="kv" id="dexKv"><span>State</span><span>-</span></div>
+    <div class="swrow">
+      <div><span class="t">Run automatically after an OTA</span><span class="s">Off by default. When on, it starts 2 minutes after the first boot on a new system build. Kernel changes never trigger it: they do not invalidate compiled app code.</span></div>
+      <label class="sw"><input id="dexAuto" type="checkbox" /><span class="sl"></span></label>
+    </div>
+    <div class="actions"><button class="smallbtn ghost" id="btnDexLog">Show log</button></div>
+    <div class="mono" id="dexLog" style="display:none">-</div>
+</div>
+<div class="card">
+    <div class="title2">SOTER key fix (WeChat / Alipay fingerprint)</div>
+    <div class="s" style="margin-bottom:10px">Replaces the separate Soter Key Fixer module (original by 酷安@小黄泊). Fixes the SOTER key getting stuck on an unlocked OnePlus: stops the SOTER service, clears the SOTER server app, restarts it so the key is set up again. Check with *#899# &gt; manual SOTER Key test. Only affects fingerprint pay in Chinese apps (WeChat, Alipay), not Google Wallet.</div>
+    <div class="swrow">
+        <div><span class="t">Run SOTER fix loop at boot</span><span class="s">Repeats the fix every ~5 s for the first 5 minutes after each boot, exactly like the original module. On by default.</span></div>
+        <label class="sw"><input id="soterBoot" type="checkbox" /><span class="sl"></span></label>
+      </div>
+    <div class="row">
+      <button id="btnSoterFix">Fix SOTER now (~25 s)</button>
+      <button id="btnSoterStatus">SOTER status</button>
+    </div>
+    <div class="mono" id="soter">Tap "SOTER status" to detect your SOTER service.</div>
+    <div class="hint" style="margin-top:10px;line-height:1.5">If <b>*#899#</b> fails every time and your bootloader is <b>unlocked</b>, re-init cannot fix it &mdash; the SOTER trusted app reads the real verified-boot state, which no script or spoof reaches. There is no keybox/simulator trick for SOTER as there is for Google attestation.</div>
+</div>
+<div class="card">
+    <div class="title2">RAM Expansion (extended RAM)</div>
+    <div class="swrow">
+        <div><span class="t">Keep OnePlus RAM Expansion enabled under root</span><span class="s">Root makes ColorOS switch off RAM Expansion (the “+NN GB”). This re-asserts it automatically on every boot, so you do not need a separate module.</span></div>
+        <label class="sw"><input id="ramExpand" type="checkbox" /><span class="sl"></span></label>
+      </div>
+    <div class="actions" style="margin-top:12px">
+      <button class="good smallbtn" id="applyRamExpand">Restore RAM Expansion Now</button>
+    </div>
+    <div class="hint">If it still shows base RAM after applying, reboot once (twice if needed).</div>
+  </div>
+
+  </section>
+</div>
+
+
+<script src="kernelsu_bridge.js"></script>
+<script>
+const MODID="ox_op13_kernel_manager";
+const MODDIR="/data/adb/modules/"+MODID;
+const $=id=>document.getElementById(id);
+function shq(v){return "'"+String(v).replace(/'/g,"'\\''")+"'";}
+async function sh(cmd){const r=await KSU.exec(cmd);if(r&&typeof r.errno==="number"&&r.errno!==0){const out=(r.stdout||"").trim();const err=(r.stderr||"").trim();throw new Error("Command failed (errno="+r.errno+"):\n"+cmd+(err?"\n\nSTDERR:\n"+err:"")+(out?"\n\nSTDOUT:\n"+out:""));}return r;}
+function txt(r){return (((r&&r.stdout)||"")+(((r&&r.stderr)||"")?"\n"+r.stderr:"")).trim();}
+function on(v){return v!=="0"&&v!=="false"&&v!=="";}
+function applyTheme(mode){const root=document.documentElement;if(mode==="light"||mode==="dark")root.dataset.theme=mode;else delete root.dataset.theme;}
+async function setCfg(key,val){try{await sh(`KSU_MODULE=${shq(MODID)} ksud module config set ${shq(key)} ${shq(val)}`);}catch(_){}}
+async function delCfg(key){try{await sh(`KSU_MODULE=${shq(MODID)} ksud module config delete ${shq(key)}`);}catch(_){}}
+async function ox(args){return await sh(`KSU_MODULE=${shq(MODID)} sh ${shq(MODDIR+"/ox/oxkm.sh")} ${args||""}`);}
+// run an ox command and put its output in a box, never throwing
+/* ---------- v2.15.0: structured readouts ----------
+   Module commands run with OX_UI=1 print tab-separated records:
+   S title sub | T label value sub tone | R label value tone | B label pct text tone
+   C label items tone | N text tone. Anything else falls back to a best-effort
+   parse of "label: value" text, so older commands still render as cards. */
+function mk(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;}
+const TONES=["ok","warn","bad","info"];
+function tcls(t){return TONES.includes(t)?" t-"+t:"";}
+function guessTone(v){
+  if(/\b(fail|failed|error|not found|refused|rejected|inactive|not supported|missing)\b/i.test(v))return "bad";
+  if(/\b(pending|unknown|warning|not installed)\b/i.test(v))return "warn";
+  if(/\b(enabled|active|applied|success|ok|running|present|hid|on)\b/i.test(v))return "ok";
+  return "";
+}
+function legacyRecords(raw){
+  const out=[];let para=[];
+  const flush=()=>{if(para.length){out.push(["N",para.join(" "),""]);para=[];}};
+  raw.split("\n").forEach(line=>{
+    const l=line.replace(/\s+$/,"");const t=l.trim();
+    if(!t){flush();return;}
+    let m;
+    if((m=t.match(/^=+\s*(.*?)\s*=*$/))&&m[1]){flush();out.push(["S",m[1],""]);return;}
+    if((m=t.match(/^\[\s*(.+?)\s*\]$/))){flush();out.push(["S",m[1],""]);return;}
+    if((m=t.match(/^--\s*(.+?)\s*--$/))){flush();out.push(["S",m[1],""]);return;}
+    if((m=t.match(/^(!!?|\?|i)\s+(.*)$/))){flush();out.push(["N",m[2],m[1]==="!!"?"bad":m[1]==="i"?"info":"warn"]);return;}
+    if((m=l.match(/^\s*([A-Za-z][^:]{0,32}?)\s*:\s+(.+)$/))){flush();out.push(["R",m[1],m[2],guessTone(m[2])]);return;}
+    if(/^[A-Z][^:]{0,40}:$/.test(t)){flush();out.push(["S",t.slice(0,-1),""]);return;}
+    para.push(t);
+  });
+  flush();return out;
+}
+function renderUI(box,raw,fallback){
+  if(!box)return;
+  raw=(raw||"").replace(/\r/g,"");
+  // structured records keep their place; runs of plain text between them are
+  // parsed as legacy "label: value" output (combined commands mix both)
+  let recs=[],buf=[];
+  const flushBuf=()=>{if(buf.length){recs=recs.concat(legacyRecords(buf.join("\n")));buf=[];}};
+  raw.split("\n").forEach(l=>{const t=l.replace(/^\s+(?=[STRBCN]\t)/,"");if(/^[STRBCN]\t/.test(t)){flushBuf();recs.push(t.split("\t"));}else buf.push(l);});
+  flushBuf();
+  box.classList.remove("mono","busy");box.classList.add("uiv");box.textContent="";
+  if(!recs.length){box.append(mk("div","empty",fallback||"Nothing to show."));return;}
+  let sec=null,tiles=null;
+  const newSec=(t,sub)=>{sec=mk("div","ub");tiles=null;if(t){const h=mk("div","ubh");h.append(mk("span","ubt",t));if(sub)h.append(mk("span","ubs",sub));sec.append(h);}box.append(sec);};
+  for(const r of recs){
+    const k=r[0];
+    if(k==="S"){newSec(r[1],r[2]);continue;}
+    if(!sec)newSec("","");
+    if(k==="T"){
+      if(!tiles){tiles=mk("div","tiles");sec.append(tiles);}
+      const t=mk("div","tile"+tcls(r[4]));t.append(mk("div","tl",r[1]),mk("div","tv",r[2]||"-"));if(r[3])t.append(mk("div","ts",r[3]));tiles.append(t);
+    }else if(k==="R"){
+      const row=mk("div","r");row.append(mk("span","rl",r[1]),mk("span","rv"+tcls(r[3]),r[2]||"-"));sec.append(row);
+    }else if(k==="B"){
+      const pct=Math.max(0,Math.min(100,parseInt(r[2],10)||0));
+      const m=mk("div","meter"+tcls(r[4]));const h=mk("div","mh");h.append(mk("span","",r[1]),mk("span","",(r[3]?r[3]+" · ":"")+pct+"%"));m.title=pct+"% used";
+      const b=mk("div","mb");const i=mk("i");i.style.width=pct+"%";b.append(i);m.append(h,b);sec.append(m);
+    }else if(k==="C"){
+      const items=(r[2]||"").split(/\s+/).filter(Boolean);if(!items.length)continue;
+      const c=mk("div","chipsrow");if(r[1])c.append(mk("div","cl",r[1]));const w=mk("div","chips"+tcls(r[3]));items.forEach(x=>w.append(mk("span","chip",x)));c.append(w);sec.append(c);
+    }else if(k==="N"){
+      sec.append(mk("div","note"+tcls(r[2]),r[1]));
+    }
+  }
+}
+async function oxUI(args){return await sh(`OX_UI=1 KSU_MODULE=${shq(MODID)} sh ${shq(MODDIR+"/ox/oxkm.sh")} ${args||""}`);}
+async function oxTo(boxId,args,fallback,raw){
+  const box=$(boxId);if(box&&box.classList.contains("uiv"))box.classList.add("busy");
+  try{
+    const r=await oxUI(args);const t=txt(r);
+    if(box){if(raw){box.textContent=t||fallback||"done";}else renderUI(box,t,fallback||"Done.");}
+    return t;
+  }catch(e){
+    // v2.18.0: a report that printed its results but ended with a non-zero code
+    // is still shown as cards; only a command with no output is an error.
+    const m=String(e.message||"").split("\n\nSTDOUT:\n");
+    if(box&&m.length>1&&/^[STRBCN]\t/m.test(m[1])){renderUI(box,m[1],fallback||"Done.");return m[1];}
+    if(box){renderUI(box,"",null);box.textContent="";box.append(mk("div","note t-bad",e.message));}return "";
+  }
+}
+function kvParse(s){const m={};(s||"").split("\n").forEach(l=>{const i=l.indexOf("=");if(i>0)m[l.slice(0,i)]=l.slice(i+1);});return m;}
+
+/* ---------- v2.14.0: one round-trip on open ---------- */
+let INIT={};
+function cfg(k,def){const v=INIT["cfg."+k];return (v===undefined||v==="")?def:v;}
+async function loadInit(){try{INIT=kvParse((await ox("ui-init")).stdout);}catch(_){INIT={};}}
+
+/* ---------- lazy panels: only load what is on screen ---------- */
+const loaded={};
+async function refreshStatus(){await oxTo("status","status","No output");}
+async function refreshDevice(){await oxTo("device","device","No output");}
+async function refreshHardening(){await oxTo("hardening","hardening","No output");}
+let liveTimer=null,liveBusy=false,liveMs="off";
+async function refreshLive(){if(liveBusy)return;liveBusy=true;try{await oxTo("live","live","No output");}finally{liveBusy=false;}}
+function stopLiveTimer(){if(liveTimer){clearInterval(liveTimer);liveTimer=null;}}
+function setLiveInterval(ms){
+  liveMs=ms;stopLiveTimer();const pill=$("liveState");
+  if(ms==="off"){pill.textContent="Auto-refresh: off";return;}
+  const n=parseInt(ms,10);
+  if(!isNaN(n)&&n>0){pill.textContent="Auto-refresh: "+(n/1000)+"s";
+    // battery: only tick while the Battery tab is on screen and the page is visible
+    liveTimer=setInterval(()=>{if(!document.hidden&&current==="batt")refreshLive();},n);}
+}
+async function refreshInteg(){
+  await oxTo("integ","integ-status","No output");
+  const vb=(INIT.vb||"/").split("/");
+  try{const v=await sh("getprop ro.boot.vbmeta.device_state; getprop ro.boot.verifiedbootstate");const t=((v&&v.stdout)||"").trim().split("\n");vb[0]=t[0];vb[1]=t[1];}catch(_){}
+  $("vbstate").textContent="device_state="+(vb[0]||"?")+"  verifiedbootstate="+(vb[1]||"?");
+}
+async function renderTargets(){
+  try{const list=(((await ox("integ-targets")).stdout)||"").trim().split("\n").filter(Boolean);
+    renderUI($("targets"),"C\t\t"+list.join(" ")+"\t","No target apps.");}
+  catch(e){$("targets").textContent="error: "+e.message;}
+}
+const sectionLoaders={
+  dash:async()=>{await Promise.all([refreshDevice(),refreshStatus()]);},
+  batt:async()=>{await refreshLive();},
+  hide:async()=>{await refreshHardening();},
+  integ:async()=>{await Promise.all([refreshInteg(),renderTargets()]);},
+  sys:async()=>{await refreshDex();}
+};
+
+/* ---------- navigation ---------- */
+let current="dash";
+function showSection(name){
+  current=name;
+  document.querySelectorAll(".sect").forEach(s=>s.classList.toggle("on",s.id==="sec-"+name));
+  document.querySelectorAll(".menu button").forEach(b=>b.setAttribute("aria-selected",b.dataset.sec===name?"true":"false"));
+  try{window.scrollTo({top:0,behavior:"smooth"});}catch(_){window.scrollTo(0,0);}
+  try{localStorage.setItem("ox_sec",name);}catch(_){}
+  if(!loaded[name]&&sectionLoaders[name]){loaded[name]=true;sectionLoaders[name]().catch(()=>{});}
+  if(name==="batt"&&loaded.batt)refreshLive();
+  if(name==="sys")startDexPoll();else stopDexPoll();
+}
+function initNav(){
+  document.querySelectorAll(".menu button").forEach(b=>b.addEventListener("click",()=>showSection(b.dataset.sec)));
+  let last="dash";try{last=localStorage.getItem("ox_sec")||"dash";}catch(_){}
+  showSection(document.getElementById("sec-"+last)?last:"dash");
+}
+
+/* ---------- v2.14.0: app optimisation ---------- */
+let dexTimer=null;
+function stopDexPoll(){if(dexTimer){clearInterval(dexTimer);dexTimer=null;}}
+function startDexPoll(){stopDexPoll();dexTimer=setInterval(()=>{if(!document.hidden)refreshDex();},3000);}
+function fmtMin(s){s=parseInt(s,10);if(isNaN(s))return "?";return s<90?s+" s":Math.round(s/60)+" min";}
+const DEX_REASON={
+  os:"<b>System update detected.</b> Optimising apps now makes them fast again straight away.",
+  first:"<b>Apps not optimised by X1 yet.</b> Recommended after a fresh ROM install or an OTA.",
+  kernel:"<b>New kernel detected.</b> Optional: a kernel change does not invalidate app code. Run it only if apps feel slow."
+};
+function renderDex(d){
+  const st=d.state||"idle",running=(st==="running"||st==="waiting")&&d.stale!=="1";
+  const total=parseInt(d.total||"0",10),done=parseInt(d.done||"0",10);
+  const pct=total>0?Math.round(done*100/total):(st==="done"?100:0);
+  $("dexBar").style.width=(running||st==="done"?pct:0)+"%";
+  $("btnDexStart").disabled=running;$("btnDexStop").disabled=!running;
+  let label=st;
+  if(d.stale==="1")label="interrupted (phone rebooted) - run again";
+  else if(st==="running")label="running "+done+" / "+total+" ("+pct+"%)";
+  else if(st==="waiting")label="waiting: "+(d.current||"");
+  else if(st==="done")label="finished: "+(d.ok||0)+" optimised, "+(d.failed||0)+" skipped/failed";
+  const rows=[["State",label]];
+  if(running&&d.current&&st==="running")rows.push(["Now",d.current]);
+  if(running&&d.started){const el=Math.max(0,Math.floor(Date.now()/1000)-parseInt(d.started,10));rows.push(["Elapsed",fmtMin(el)]);
+    if(done>5&&total>done){rows.push(["Left (est.)",fmtMin(Math.round(el*(total-done)/done))]);}}
+  if(d.last_date)rows.push(["Last full run",d.last_date+" ("+(d.last_ok||0)+" apps, "+fmtMin(d.last_secs)+")"]);
+  else rows.push(["Last full run","never (from X1)"]);
+  const kv=$("dexKv");kv.textContent="";
+  rows.forEach(([k,v])=>{const a=document.createElement("span");a.textContent=k;const b=document.createElement("span");b.textContent=v;kv.appendChild(a);kv.appendChild(b);});
+  const why=DEX_REASON[d.suggest||""];
+  const showHint=!!why&&!running;
+  $("dexHint").classList.toggle("on",showHint);$("dexHintText").innerHTML=why||"";
+  $("dexBanner").classList.toggle("on",showHint&&d.suggest!=="kernel");
+  $("dexBannerText").innerHTML=why||"";
+  $("dexAuto").checked=on(d.auto||"0");
+}
+async function refreshDex(){try{renderDex(kvParse((await ox("dexopt-status")).stdout));}catch(_){}}
+function initDex(){
+  const d={};Object.keys(INIT).forEach(k=>{if(k.startsWith("dex."))d[k.slice(4)]=INIT[k];});
+  renderDex(d);
+  $("dexBannerGo").addEventListener("click",()=>showSection("sys"));
+  $("btnDexStart").addEventListener("click",async()=>{
+    $("btnDexStart").disabled=true;
+    try{await ox("dexopt-start");KSU.toast("App optimisation started in the background");}catch(e){KSU.toast("Could not start: "+e.message);}
+    setTimeout(refreshDex,800);
+  });
+  $("btnDexStop").addEventListener("click",async()=>{try{KSU.toast(txt(await ox("dexopt-cancel")));}catch(_){} setTimeout(refreshDex,800);});
+  $("dexDismiss").addEventListener("click",async()=>{try{await ox("dexopt-dismiss");}catch(_){} refreshDex();});
+  $("dexAuto").addEventListener("change",async e=>{await setCfg("dexopt_auto",e.target.checked?"1":"0");KSU.toast(e.target.checked?"Auto-run after OTA: on":"Auto-run after OTA: off");});
+  $("btnDexLog").addEventListener("click",async()=>{const box=$("dexLog");const vis=box.style.display!=="none";if(vis){box.style.display="none";return;}box.style.display="block";await oxTo("dexLog","dexopt-log 60","(no log yet)",true);});
+}
+
+/* ---------- settings form ---------- */
+function fillForm(){
+  $("profile").value=cfg("profile","balanced");$("zramAlg").value=cfg("zram_alg","lz4");$("zramSize").value=cfg("zram_size","auto");
+  $("zramForce").checked=on(cfg("zram_force","1"));$("profileZram").checked=on(cfg("profile_zram_link","1"));
+  $("tcpCc").value=cfg("tcp_cc","auto");$("theme").value=cfg("theme","auto");$("charge").value=cfg("charge_mode","normal");
+  $("autorefresh").value=cfg("live_interval","5000");$("zramEnable").checked=on(cfg("zram_enable","1"));$("ramExpand").checked=on(cfg("ram_expand","1"));
+  applyTheme(cfg("theme","auto"));setLiveInterval(cfg("live_interval","off"));
+  if(INIT.version)$("subtitle").textContent="v"+INIT.version+" · "+(INIT.root_name||"root")+" · SUSFS";
+  // mark ZRAM algorithms this kernel cannot use
+  const supported=(INIT.zram_algs||"").split(/\s+/).filter(Boolean);
+  if(supported.length){for(const opt of $("zramAlg").options){if(opt.value==="system")continue;
+    const ok=supported.includes(opt.value);opt.disabled=!ok;opt.textContent=opt.textContent.replace(/ \(unsupported\)$/,"")+(ok?"":" (unsupported)");}}
+}
+async function saveSettings(){
+  const pairs=[["profile",$("profile").value],["zram_alg",$("zramAlg").value],["zram_size",$("zramSize").value],
+    ["zram_force",$("zramForce").checked?"1":"0"],["profile_zram_link",$("profileZram").checked?"1":"0"],
+    ["zram_mode",$("zramAlg").value==="lz4"?"lz4":"system"],["tcp_cc",$("tcpCc").value],["theme",$("theme").value],
+    ["charge_mode",$("charge").value],["live_interval",$("autorefresh").value],["zram_enable",$("zramEnable").checked?"1":"0"],
+    ["ram_expand",$("ramExpand").checked?"1":"0"]];
+  // one shell call for all keys instead of twelve
+  const cmd=pairs.map(([k,v])=>`ksud module config set ${shq(k)} ${shq(v)}`).join("; ");
+  try{await sh(`export KSU_MODULE=${shq(MODID)}; ${cmd}`);}catch(_){}
+  pairs.forEach(([k,v])=>INIT["cfg."+k]=v);
+  applyTheme($("theme").value);setLiveInterval($("autorefresh").value);
+}
+async function afterApply(msg){await Promise.all([refreshStatus(),loaded.batt?refreshLive():null]);KSU.toast(msg);}
+
+/* ---------- hiding / integrity / system wiring ---------- */
+function initFeatureSwitch(id,featName,onCmd,offCmd){
+  const el=$(id);if(!el)return;
+  el.checked=(INIT["feat."+featName]==="1");
+  el.addEventListener("change",async()=>{
+    let out="";try{out=txt(await ox(el.checked?onCmd:offCmd));}catch(e){out=e.message;}
+    if(/FAILED|REFUSED|managed by module|not allowed|Command failed/i.test(out)){
+      try{el.checked=((((await ox("feature-value "+featName)).stdout)||"").trim()==="1");}catch(_){}
+      KSU.toast("Couldn't change "+featName+" - see hardening box");$("hardening").textContent=out;
+    }else refreshHardening();
+  });
+}
+function wireHiding(){
+  if(INIT.feature_writes!=="1"){
+    const impl=INIT.root_name||"this root";
+    ["selinuxHide","suCompat","kUmount"].forEach(id=>{const el=$(id);if(!el)return;el.disabled=true;const row=el.closest(".swrow");
+      if(row){const sub=row.querySelector(".s");if(sub)sub.textContent="Disabled on "+impl+": forcing kernel feature flags from a module breaks rooting there. Use the manager's own controls.";row.style.opacity="0.55";}});
+  }
+  const mh=$("mountHide");
+  if(mh){mh.checked=on(cfg("mount_hide","1"));
+    mh.addEventListener("change",async()=>{await ox(`set mount_hide ${mh.checked?"1":"0"}`);
+      if(mh.checked){KSU.toast("Registering mounts...");await oxTo("hardening","mount-hide","done");}});}
+  initFeatureSwitch("suCompat","su_compat","su-compat-on","su-compat-off");
+  initFeatureSwitch("kUmount","kernel_umount","umount-on","umount-off");
+  const se=$("selinuxHide");
+  if(se){const live=INIT["feat.selinux_hide"];se.checked=(live==="1"||live==="0")?live==="1":on(cfg("selinux_hide","0"));
+    se.addEventListener("change",async()=>{const v=se.checked?"1":"0";await ox(`set selinux_hide ${v}`);await oxTo("hardening",v==="1"?"selinux-hide-on":"selinux-hide-off");refreshHardening();});}
+
+  function privSwitch(id,key,def){const el=$(id);if(!el)return;el.checked=on(cfg(key,def));
+    el.addEventListener("change",async()=>{await ox(`privacy-set ${key} ${el.checked?"1":"0"}`);KSU.toast("Applying privacy...");await oxTo("privacy","privacy-apply","done");});}
+  privSwitch("privEnable","privacy_enable","1");privSwitch("privUname","privacy_uname_spoof","1");
+  privSwitch("privSusmap","privacy_susmap","1");privSwitch("privAvc","privacy_avc_spoof","1");
+  privSwitch("privCmdline","privacy_cmdline_spoof","0");privSwitch("privPrio","privacy_prio_filter","1");privSwitch("privRootdata","privacy_hide_rootdata","1");
+
+  const clean=v=>v.split(/[\s,]+/).filter(x=>/^[A-Za-z0-9._]+$/.test(x)).join(",");
+  $("prioApps").value=cfg("privacy_prio_apps","");$("pathAllow").value=cfg("privacy_path_allow","");
+  $("btnPrivLists").addEventListener("click",async()=>{
+    const a=clean($("prioApps").value),b=clean($("pathAllow").value);$("prioApps").value=a;$("pathAllow").value=b;
+    if(a)await setCfg("privacy_prio_apps",a);else await delCfg("privacy_prio_apps");
+    if(b)await setCfg("privacy_path_allow",b);else await delCfg("privacy_path_allow");
+    KSU.toast("Lists saved, applying...");await oxTo("privacy","privacy-apply","saved");
+  });
+  $("unameRel").value=cfg("privacy_uname_release","");$("unameVer").value=cfg("privacy_uname_version","");
+  $("btnUnameSave").addEventListener("click",async()=>{
+    for(const [k,v] of [["privacy_uname_release",$("unameRel").value.trim()],["privacy_uname_version",$("unameVer").value.trim()]]){if(v)await setCfg(k,v);else await delCfg(k);}
+    await oxTo("privacy","privacy-apply","saved");
+    KSU.toast($("unameRel").value.trim()||$("unameVer").value.trim()?"uname strings saved":"uname reset to real values");
+  });
+  $("btnPrivApply").addEventListener("click",async()=>{KSU.toast("Applying privacy...");await oxTo("privacy","privacy-apply","done");});
+  $("btnPrivStatus").addEventListener("click",()=>oxTo("privacy","privacy-status","No output"));
+  $("btnHardening").addEventListener("click",refreshHardening);
+  $("btnAttest").addEventListener("click",()=>oxTo("hardening","attest","attestation check failed"));
+  $("btnSuCheck").addEventListener("click",()=>oxTo("hardening","sucheck","no output"));
+  $("btnDiag").addEventListener("click",async()=>{KSU.toast("Collecting diagnostic...");await oxTo("hardening","diag","no output");try{await ox("diag-save");}catch(_){}});
+  $("btnGms").addEventListener("click",async()=>{KSU.toast("Restarting Play Services...");await oxTo("hardening","gms-refresh","done");});
+}
+function wireInteg(){
+  $("btnIntegStatus").addEventListener("click",refreshInteg);
+  $("btnPreflight").addEventListener("click",async()=>{KSU.toast("Scanning for over-hiding...");await oxTo("preflight","preflight","No output");});
+  $("btnHarden").addEventListener("click",async()=>{KSU.toast("Hardening (cooperative)...");await oxTo("integ","integ-harden","done");await refreshInteg();});
+  $("btnAddTarget").addEventListener("click",async()=>{const pkg=$("targetPkg").value.trim();if(!/^[A-Za-z0-9._]+$/.test(pkg)){KSU.toast("Enter a valid package name");return;}
+    await ox("integ-add-target "+shq(pkg));$("targetPkg").value="";await renderTargets();KSU.toast("Added "+pkg);});
+  $("btnRemoveTarget").addEventListener("click",async()=>{const pkg=$("targetPkg").value.trim();if(!pkg){KSU.toast("Enter the package name to remove");return;}
+    await ox("integ-remove-target "+shq(pkg));$("targetPkg").value="";await renderTargets();KSU.toast("Removed "+pkg);});
+  $("btnSyncTs").addEventListener("click",async()=>{KSU.toast("Syncing to TrickyStore...");await oxTo("integ","integ-sync-ts","synced");});
+  $("btnGmsRecheck").addEventListener("click",async()=>{KSU.toast("Restarting Play Services...");await oxTo("integ","gms-recheck","done");});
+  const c=$("integCoop");c.checked=on(cfg("integ_coop","1"));c.addEventListener("change",()=>setCfg("integ_coop",c.checked?"1":"0"));
+  const t=$("integSyncTs");t.checked=on(cfg("integ_sync_trickystore","0"));t.addEventListener("change",()=>setCfg("integ_sync_trickystore",t.checked?"1":"0"));
+}
+function wireSystem(){
+  $("btnSoterFix").addEventListener("click",async()=>{KSU.toast("Running SOTER fix, about 25 seconds...");await oxTo("soter","soter-fix","done");});
+  $("btnSoterStatus").addEventListener("click",()=>oxTo("soter","soter-status","No output"));
+  const sb=$("soterBoot");sb.checked=on(cfg("soter_boot_fix","1"));
+  sb.addEventListener("change",async()=>{await ox("soter-boot-"+(sb.checked?"on":"off"));KSU.toast(sb.checked?"SOTER boot loop on":"SOTER boot loop off");});
+  $("applyRamExpand").addEventListener("click",async()=>{KSU.toast("Restoring RAM Expansion...");await setCfg("ram_expand",$("ramExpand").checked?"1":"0");await ox("ram-expand");if(loaded.batt)refreshLive();KSU.toast("Done. Reboot if not shown yet.");});
+}
+function wirePerf(){
+  $("apply").addEventListener("click",async()=>{KSU.toast("Applying...");await saveSettings();await ox("apply");await afterApply("Done");});
+  $("applyZram").addEventListener("click",async()=>{KSU.toast("Applying ZRAM...");await saveSettings();await ox("zram-apply");await afterApply("ZRAM applied or queued for reboot if busy");});
+  $("quickLz4").addEventListener("click",async()=>{$("zramAlg").value="lz4";$("zramForce").checked=true;await saveSettings();await ox("zram-apply");await afterApply("lz4 requested");});
+  $("quickZstd").addEventListener("click",async()=>{$("zramAlg").value="zstd";$("zramForce").checked=true;await saveSettings();await ox("zram-apply");await afterApply("zstd requested");});
+  $("boost").addEventListener("click",async()=>{await setCfg("profile","performance");$("profile").value="performance";await ox("apply");await afterApply("Performance applied");});
+  $("cooldown").addEventListener("click",async()=>{await setCfg("profile","battery");$("profile").value="battery";await ox("apply");await afterApply("Battery profile applied");});
+  $("cycle").addEventListener("click",async()=>{await ox("cycle");await loadInit();fillForm();await afterApply("Profile cycled");});
+  $("refreshLive").addEventListener("click",refreshLive);
+  $("autorefresh").addEventListener("change",async e=>{await setCfg("live_interval",e.target.value);setLiveInterval(e.target.value);});
+  $("btnDevice").addEventListener("click",refreshDevice);
+}
+
+(async()=>{
+  try{if(KSU.fullScreen)KSU.fullScreen(true);}catch(_){}
+  await loadInit();
+  try{fillForm();}catch(e){$("status").textContent=String(e);}
+  for(const f of [wirePerf,wireHiding,wireInteg,wireSystem,initDex]){try{f();}catch(e){console.log("init "+f.name+": "+e);}}
+  initNav();
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&current==="sys")refreshDex();});
+})();
+</script>
+</body>
+</html>
