@@ -911,6 +911,9 @@ case "${1-}" in
   diag-save) cmd_diag > "$STATE_DIR/diagnostic.txt" 2>&1; echo "saved: $STATE_DIR/diagnostic.txt"; ;;
   feature-unclaim) feature_unclaim; echo "unclaimed"; feature_claims_report ;;
   device) cmd_deviceinfo ;;
+  # v2.19.0
+  health) health_check ;;
+  vendor-symbols) vendor_symbols_save ;;
   attest) cmd_attest ;;
   zram-on) cfg_set zram_enable 1; cmd_zram_apply ;;
   zram-off) cfg_set zram_enable 0; cmd_zram_apply ;;
@@ -955,5 +958,5 @@ case "${1-}" in
   integ-add-target) integ_add_target "${2:-}" ;;
   integ-remove-target) integ_remove_target "${2:-}" ;;
   gms-recheck) gms_refresh ;;
-  *) echo "Usage: oxkm.sh {apply|status|live|set <key> <value>|cycle|boost [minutes]|zram-early|zram-apply|zram-on|zram-off|ram-expand|privacy-apply|privacy-status|privacy-on|privacy-off|privacy-set <key> <val>|privacy-add-path <path>|privacy-remove-path <path>|privacy-list|dexopt-start|dexopt-status|dexopt-cancel|dexopt-dismiss|dexopt-log|preflight|soter-fix|soter-status|soter-boot-on|soter-boot-off|integ-status|integ-harden|integ-apply|integ-sync-ts|integ-conflicts|integ-targets|integ-add-target <pkg>|integ-remove-target <pkg>}" ;;
+  *) echo "Usage: oxkm.sh {apply|status|live|health|vendor-symbols|set <key> <value>|cycle|boost [minutes]|zram-early|zram-apply|zram-on|zram-off|ram-expand|privacy-apply|privacy-status|privacy-on|privacy-off|privacy-set <key> <val>|privacy-add-path <path>|privacy-remove-path <path>|privacy-list|dexopt-start|dexopt-status|dexopt-cancel|dexopt-dismiss|dexopt-log|preflight|soter-fix|soter-status|soter-boot-on|soter-boot-off|integ-status|integ-harden|integ-apply|integ-sync-ts|integ-conflicts|integ-targets|integ-add-target <pkg>|integ-remove-target <pkg>}" ;;
 esac

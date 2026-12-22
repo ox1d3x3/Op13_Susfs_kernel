@@ -1572,3 +1572,9 @@ elif [ -f "${0%/*}/dexopt.sh" ]; then
   . "${0%/*}/dexopt.sh"
 fi
 
+# v2.19.0: health check and vendor symbol list. Read-only.
+if [ -f "$MODDIR/ox/health.sh" ]; then
+  . "$MODDIR/ox/health.sh"
+elif [ -f "${0%/*}/health.sh" ]; then
+  . "${0%/*}/health.sh"
+fi

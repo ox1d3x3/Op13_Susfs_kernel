@@ -298,6 +298,12 @@
   <section class="sect on" id="sec-dash" role="tabpanel">
   <div class="banner" id="dexBanner"><span id="dexBannerText"></span><button id="dexBannerGo">Open</button></div>
   <div class="card">
+    <div class="title2">Health check</div>
+    <div class="hint" style="margin-bottom:10px">Checks root, hiding, recovery safety and swap, and counts crash restarts since you installed this kernel. After an OTA, save the vendor symbols and add the file to the kernel repo.</div>
+    <div class="row"><button id="btnHealth">Run health check</button><button id="btnVsym">Save vendor symbols</button></div>
+    <div class="mono" id="health">Not run yet</div>
+  </div>
+  <div class="card">
     <div class="title2">Device</div>
     <div class="hint" style="margin-bottom:10px">Live snapshot of the device, kernel, root and resources.</div>
     <div class="row"><button id="btnDevice">Refresh device info</button></div>
@@ -892,6 +898,8 @@ function wireHiding(){
   $("btnHardening").addEventListener("click",refreshHardening);
   $("btnAttest").addEventListener("click",()=>oxTo("hardening","attest","attestation check failed"));
   $("btnSuCheck").addEventListener("click",()=>oxTo("hardening","sucheck","no output"));
+  $("btnHealth").addEventListener("click",()=>oxTo("health","health","No output"));
+  $("btnVsym").addEventListener("click",async()=>{KSU.toast("Reading vendor modules, about a minute...");await oxTo("health","vendor-symbols","No output");});
   $("btnDiag").addEventListener("click",async()=>{KSU.toast("Collecting diagnostic...");await oxTo("hardening","diag","no output");try{await ox("diag-save");}catch(_){}});
   $("btnGms").addEventListener("click",async()=>{KSU.toast("Restarting Play Services...");await oxTo("hardening","gms-refresh","done");});
 }

@@ -22,6 +22,9 @@
 # getprops and a file compare; it never starts work unless you enabled auto-run.
 command -v dexopt_boot_check >/dev/null 2>&1 && dexopt_boot_check >/dev/null 2>&1
 
+# v2.19.0: one line per boot, so the health check can spot crash restarts.
+command -v health_note_boot >/dev/null 2>&1 && health_note_boot >/dev/null 2>&1
+
 # Give late-mounting modules a moment to settle before enumerating.
 sleep 5
 
