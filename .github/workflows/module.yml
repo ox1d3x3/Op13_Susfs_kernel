@@ -2,9 +2,9 @@ name: X1 Kernel Manager
 
 on:
   push:
-    paths: ["module/**", ".github/workflows/module.yml"]
+    paths: ["module/**", "scripts/ox-stamp.mjs", ".github/workflows/module.yml"]
   pull_request:
-    paths: ["module/**", ".github/workflows/module.yml"]
+    paths: ["module/**", "scripts/ox-stamp.mjs", ".github/workflows/module.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
       - name: Test
-        run: sh module/tests/run.sh
+        run: |
+          sh module/tests/run.sh
+          node --test module/tests/stamp.test.mjs
       - name: Build zip
         run: module/build.sh dist
       - name: Upload zip

@@ -1,7 +1,7 @@
 <!--
   Op13_Susfs_kernel — README
   Repo: ox1d3x3/Op13_Susfs_kernel
-  README revision: 2026-12-23 (ColorOS 17 Global / Android 17 · BakaSU v117 · SukiSU Nova v120 · SUSFS v2.4.0)
+  README revision: 2026-12-23 (ColorOS 17 Global / Android 17 · BakaSU v118 · SukiSU Nova v121 · SUSFS v2.4.0)
 -->
 
 <h1 align="center">If This Kernel is useful to you, a ⭐ helps others find it.</h1>
@@ -14,10 +14,10 @@
 
 <!-- Build lanes -->
 <a href="../../actions/workflows/Build_ReSukiSU.yml">
-  <img alt="BakaSU build" src="https://img.shields.io/badge/build-BakaSU%20v117-0A84FF?style=flat-square&logo=github" />
+  <img alt="BakaSU build" src="https://img.shields.io/badge/build-BakaSU%20v118-0A84FF?style=flat-square&logo=github" />
 </a>
 <a href="../../actions/workflows/Build%20SukiSU_Ultra.yml">
-  <img alt="SukiSU Nova build" src="https://img.shields.io/badge/build-SukiSU%20Nova%20v120-0A84FF?style=flat-square&logo=github" />
+  <img alt="SukiSU Nova build" src="https://img.shields.io/badge/build-SukiSU%20Nova%20v121-0A84FF?style=flat-square&logo=github" />
 </a>
 
 <br/>
@@ -84,7 +84,7 @@ CCTV18 OP13 source, toolchain and SUSFS tree:
 > [`docs/deprecated/Build_KSUN.yml.deprecated`](./docs/deprecated/Build_KSUN.yml.deprecated)).
 > See [`docs/deprecated/WHY_KSUN_DEPRECATED.md`](./docs/deprecated/WHY_KSUN_DEPRECATED.md).
 
-> **Current build line: BakaSU `v117` · SukiSU Nova `v120`** — SUSFS v2.4.0,
+> **Current build line: BakaSU `v118` · SukiSU Nova `v121`** — SUSFS v2.4.0,
 > latest drivers, ColorOS 17 **Global** stock uname. See
 > [`docs/RELEASE_v115_v112.md`](./docs/RELEASE_v115_v112.md).
 

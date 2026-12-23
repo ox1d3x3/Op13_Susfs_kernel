@@ -16,7 +16,7 @@ env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_sukisu_cctv18
   # v115 pins (reproducible build).
   # Single version label for file names, banner, artifact and summary.
-  OX_VERSION: "v120"
+  OX_VERSION: "v121"
   CCTV18_ASSETS_REF: "1f68e2c058416a79dcdc5f5052000d8b7d3e7d36"
   CCTV18_KERNEL_COMMIT: "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   # Flasher (AnyKernel3) branding -- matches the release template.
@@ -1459,6 +1459,43 @@ jobs:
             exit 1
           fi
 
+      # Kernel Engine: one signed, encrypted comment line at the end of the config text the
+      # kernel already embeds. No code, no config or symbol change. X1 Kernel Manager
+      # verifies it. Without the secret (forks) the kernel builds normally, unstamped.
+      - name: "Kernel Engine stamp"
+        shell: bash
+        env:
+          OX_STAMP_KEY: ${{ secrets.OX_STAMP_KEY }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          if [ -z "$OX_STAMP_KEY" ]; then
+            echo "::notice title=Kernel Engine::No OX_STAMP_KEY secret; this kernel will not carry the Ox1d3x3 stamp."
+            exit 0
+          fi
+          # What the build will embed: the final config, after config.patch's one display edit.
+          cp out/.config "$RUNNER_TEMP/ox_config"
+          if grep -q 'define config_fix' kernel/Makefile; then
+            sed -i 's/^CONFIG_IP6_NF_NAT=y$/CONFIG_IP6_NF_NAT=n/' "$RUNNER_TEMP/ox_config"
+          fi
+          node "$GITHUB_WORKSPACE/scripts/ox-stamp.mjs" sign "$RUNNER_TEMP/ox_config" ox_stamp.txt \
+            lane="SukiSU Nova" ver="$OX_VERSION" build="$GITHUB_RUN_NUMBER" time="$(date +%s)" \
+            base="$(make -s kernelversion)" \
+            susfs="$(sed -n 's/^#define SUSFS_VERSION "\(.*\)"/\1/p' include/linux/susfs.h 2>/dev/null | head -1 || true)" \
+            driver="$(printf '%.7s' "${{ inputs.sukisu_ref }}")" \
+            patches="$(grep -c . "$GITHUB_WORKSPACE/_ox_debug/security-patches.txt" || true)"
+          python3 - <<'PY'
+          p = "kernel/Makefile"
+          s = open(p).read()
+          rule = "$(obj)/config_data: $(KCONFIG_CONFIG) FORCE\n\t$(call filechk,cat)\n"
+          assert s.count(rule) == 1, "config_data rule changed"
+          fix = "\t$(Q)$(config_fix)\n"
+          at = s.index(rule) + len(rule)
+          if s.startswith(fix, at):
+              at += len(fix)
+          open(p, "w").write(s[:at] + "\t$(Q)cat $(srctree)/ox_stamp.txt >> $@\n" + s[at:])
+          PY
+
       - name: "Build kernel"
         id: build
         shell: bash
@@ -1542,6 +1579,13 @@ jobs:
             echo "::error::Kernel Image was not produced."
             find out -maxdepth 6 -type f -name 'Image*' -printf '%p %s bytes\n' | tee "$GITHUB_WORKSPACE/_ox_debug/image-search.txt" || true
             exit 1
+          fi
+
+          # The stamp must verify in the finished kernel, with the same code the module uses.
+          if [ -f ox_stamp.txt ]; then
+            scripts/extract-ikconfig "$image" > "$RUNNER_TEMP/ox_ikconfig"
+            node "$GITHUB_WORKSPACE/scripts/ox-stamp.mjs" check "$RUNNER_TEMP/ox_ikconfig" | tee "$GITHUB_WORKSPACE/_ox_debug/kernel-engine.txt" \
+              || { echo "::error title=Kernel Engine::the stamp does not verify in the finished kernel."; exit 1; }
           fi
 
           cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_SukiSUNova_CCTV18_inline_stocklike_${{ env.OX_VERSION }}"
