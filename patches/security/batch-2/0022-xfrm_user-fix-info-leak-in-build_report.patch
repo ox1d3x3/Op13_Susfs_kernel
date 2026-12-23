@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:23:02 +0800
+Subject: [PATCH] xfrm_user: fix info leak in build_report()
+
+commit d10119968d0e1f2b669604baf2a8b5fdb72fa6b4 upstream.
+Linux 6.6-stable commit e0c8542c3d097ed4205ded51868195d5d6ddac62
+---
+ net/xfrm/xfrm_user.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/xfrm/xfrm_user.c b/net/xfrm/xfrm_user.c
+index b91342ec0..1ff0fd316 100644
+--- a/net/xfrm/xfrm_user.c
++++ b/net/xfrm/xfrm_user.c
+@@ -3743,6 +3743,7 @@ static int build_report(struct sk_buff *skb, u8 proto,
+ 		return -EMSGSIZE;
+ 
+ 	ur = nlmsg_data(nlh);
++	memset(ur, 0, sizeof(*ur));
+ 	ur->proto = proto;
+ 	memcpy(&ur->sel, sel, sizeof(ur->sel));
+ 

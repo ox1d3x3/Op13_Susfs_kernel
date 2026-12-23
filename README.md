@@ -1,7 +1,7 @@
 <!--
   Op13_Susfs_kernel — README
   Repo: ox1d3x3/Op13_Susfs_kernel
-  README revision: 2026-12-22 (ColorOS 17 Global / Android 17 · BakaSU v116 · SukiSU Nova v119 · SUSFS v2.4.0)
+  README revision: 2026-12-23 (ColorOS 17 Global / Android 17 · BakaSU v117 · SukiSU Nova v120 · SUSFS v2.4.0)
 -->
 
 <h1 align="center">If This Kernel is useful to you, a ⭐ helps others find it.</h1>
@@ -14,10 +14,10 @@
 
 <!-- Build lanes -->
 <a href="../../actions/workflows/Build_ReSukiSU.yml">
-  <img alt="BakaSU build" src="https://img.shields.io/badge/build-BakaSU%20v116-0A84FF?style=flat-square&logo=github" />
+  <img alt="BakaSU build" src="https://img.shields.io/badge/build-BakaSU%20v117-0A84FF?style=flat-square&logo=github" />
 </a>
 <a href="../../actions/workflows/Build%20SukiSU_Ultra.yml">
-  <img alt="SukiSU Nova build" src="https://img.shields.io/badge/build-SukiSU%20Nova%20v119-0A84FF?style=flat-square&logo=github" />
+  <img alt="SukiSU Nova build" src="https://img.shields.io/badge/build-SukiSU%20Nova%20v120-0A84FF?style=flat-square&logo=github" />
 </a>
 
 <br/>
@@ -84,7 +84,7 @@ CCTV18 OP13 source, toolchain and SUSFS tree:
 > [`docs/deprecated/Build_KSUN.yml.deprecated`](./docs/deprecated/Build_KSUN.yml.deprecated)).
 > See [`docs/deprecated/WHY_KSUN_DEPRECATED.md`](./docs/deprecated/WHY_KSUN_DEPRECATED.md).
 
-> **Current build line: BakaSU `v116` · SukiSU Nova `v119`** — SUSFS v2.4.0,
+> **Current build line: BakaSU `v117` · SukiSU Nova `v120`** — SUSFS v2.4.0,
 > latest drivers, ColorOS 17 **Global** stock uname. See
 > [`docs/RELEASE_v115_v112.md`](./docs/RELEASE_v115_v112.md).
 
@@ -176,7 +176,7 @@ Each run uploads one artifact containing:
 - **ZRAM** as stock modules (keeps custom recovery bootable) with **LZ4** built in, **TCP BBR**, netfilter extras
 - **Security fixes** on top of CCTV18's source: CVE‑2026‑43499 (rtmutex) and the
   6.6‑stable posix‑cpu‑timers use‑after‑free fix, plus reviewed 6.6‑stable backports
-  in [`patches/security/`](./patches/security) (binder, eventpoll, timers, TCP, IPv6)
+  in [`patches/security/`](./patches/security) (binder, eventpoll, timers, TCP, IPv6, firewall, VPN)
 - **KPM** support on the SukiSU Nova lane (kernel support only — no modules bundled)
 
 **Companion module:** **X1 Kernel Manager** (`ox_op13_kernel_manager`) — WebUI

@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:23:00 +0800
+Subject: [PATCH] netfilter: nf_conntrack_sip: fix OOB read in
+ sip_skip_whitespace()
+
+[ Upstream commit e8f8231824b5815f57ce62cba116e511b10196de ]
+Linux 6.6-stable commit c6beb08b1a9fdb96795816d8329ed75dd785d48e
+---
+ net/netfilter/nf_conntrack_sip.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/netfilter/nf_conntrack_sip.c b/net/netfilter/nf_conntrack_sip.c
+index e12b4f65e..52c05909d 100644
+--- a/net/netfilter/nf_conntrack_sip.c
++++ b/net/netfilter/nf_conntrack_sip.c
+@@ -343,7 +343,7 @@ static const char *sip_skip_whitespace(const char *dptr, const char *limit)
+ 		dptr = sip_follow_continuation(dptr, limit);
+ 		break;
+ 	}
+-	return dptr;
++	return dptr < limit ? dptr : NULL;
+ }
+ 
+ /* Search within a SIP header value, dealing with continuation lines */

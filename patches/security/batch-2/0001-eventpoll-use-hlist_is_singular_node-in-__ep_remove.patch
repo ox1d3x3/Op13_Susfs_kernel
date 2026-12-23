@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:22:52 +0800
+Subject: [PATCH] eventpoll: use hlist_is_singular_node() in __ep_remove()
+
+[ Upstream commit 3d9fd0abc94d8cd430cc7cd7d37ce5e5aae2cd2b ]
+Linux 6.6-stable commit ff4fe83a9aabbe4d1ea20b6cf38c572b60201c9b
+---
+ fs/eventpoll.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/fs/eventpoll.c b/fs/eventpoll.c
+index 37a909884..92ba43ab1 100644
+--- a/fs/eventpoll.c
++++ b/fs/eventpoll.c
+@@ -747,7 +747,7 @@ static bool __ep_remove(struct eventpoll *ep, struct epitem *epi, bool force)
+ 
+ 	to_free = NULL;
+ 	head = file->f_ep;
+-	if (head->first == &epi->fllink && !epi->fllink.next) {
++	if (hlist_is_singular_node(&epi->fllink, head)) {
+ 		/* See eventpoll_release() for details. */
+ 		WRITE_ONCE(file->f_ep, NULL);
+ 		if (!is_file_epoll(file)) {
