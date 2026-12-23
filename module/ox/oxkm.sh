@@ -913,6 +913,7 @@ case "${1-}" in
   device) cmd_deviceinfo ;;
   # v2.19.0
   health) health_check ;;
+  stamp) stamp_read ;;
   vendor-symbols) vendor_symbols_save ;;
   attest) cmd_attest ;;
   zram-on) cfg_set zram_enable 1; cmd_zram_apply ;;

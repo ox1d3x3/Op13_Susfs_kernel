@@ -1572,6 +1572,12 @@ elif [ -f "${0%/*}/dexopt.sh" ]; then
   . "${0%/*}/dexopt.sh"
 fi
 
+# v2.20.0: Kernel Engine build stamp. Read-only.
+if [ -f "$MODDIR/ox/stamp.sh" ]; then
+  . "$MODDIR/ox/stamp.sh"
+elif [ -f "${0%/*}/stamp.sh" ]; then
+  . "${0%/*}/stamp.sh"
+fi
 # v2.19.0: health check and vendor symbol list. Read-only.
 if [ -f "$MODDIR/ox/health.sh" ]; then
   . "$MODDIR/ox/health.sh"
