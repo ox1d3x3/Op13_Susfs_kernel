@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:22:56 +0800
+Subject: [PATCH] net: fix frag_list leak in skb_segment_list() error path
+
+[ Upstream commit 546daf344420b5dce27eded3ad15be12628dd185 ]
+Linux 6.6-stable commit 90fddb8d4d0602d00c9747f6bc48dd1c58ca6693
+---
+ net/core/skbuff.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/net/core/skbuff.c b/net/core/skbuff.c
+index e116f11b9..cc7bd0541 100644
+--- a/net/core/skbuff.c
++++ b/net/core/skbuff.c
+@@ -4392,10 +4392,13 @@ struct sk_buff *skb_segment_list(struct sk_buff *skb,
+ 		else
+ 			tail->next = nskb;
+ 
+-		if (unlikely(err)) {
+-			nskb->next = list_skb;
++		/* nskb may be a clone with a NULL ->next: keep the remaining
++		 * members linked so that err_linearize frees them.
++		 */
++		nskb->next = list_skb;
++
++		if (unlikely(err))
+ 			goto err_linearize;
+-		}
+ 
+ 		tail = nskb;
+ 

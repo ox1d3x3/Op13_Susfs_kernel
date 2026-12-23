@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:23:03 +0800
+Subject: [PATCH] xfrm: policy: fix use-after-free on inexact bin in
+ xfrm_policy_bysel_ctx()
+
+[ Upstream commit 7f2d76c9c03257c0782afef9d95321fa04096f60 ]
+Linux 6.6-stable commit 42827d03f8009a6a218bacab153e21f39d6a121c
+---
+ net/xfrm/xfrm_policy.c | 13 ++-----------
+ 1 file changed, 2 insertions(+), 11 deletions(-)
+
+diff --git a/net/xfrm/xfrm_policy.c b/net/xfrm/xfrm_policy.c
+index 95c11e1b2..a8efe1497 100644
+--- a/net/xfrm/xfrm_policy.c
++++ b/net/xfrm/xfrm_policy.c
+@@ -1127,15 +1127,6 @@ static void __xfrm_policy_inexact_prune_bin(struct xfrm_pol_inexact_bin *b, bool
+ 	}
+ }
+ 
+-static void xfrm_policy_inexact_prune_bin(struct xfrm_pol_inexact_bin *b)
+-{
+-	struct net *net = read_pnet(&b->k.net);
+-
+-	spin_lock_bh(&net->xfrm.xfrm_policy_lock);
+-	__xfrm_policy_inexact_prune_bin(b, false);
+-	spin_unlock_bh(&net->xfrm.xfrm_policy_lock);
+-}
+-
+ static void __xfrm_policy_inexact_flush(struct net *net)
+ {
+ 	struct xfrm_pol_inexact_bin *bin, *t;
+@@ -1729,12 +1720,12 @@ xfrm_policy_bysel_ctx(struct net *net, const struct xfrm_mark *mark, u32 if_id,
+ 		}
+ 		ret = pol;
+ 	}
++	if (bin && delete)
++		__xfrm_policy_inexact_prune_bin(bin, false);
+ 	spin_unlock_bh(&net->xfrm.xfrm_policy_lock);
+ 
+ 	if (ret && delete)
+ 		xfrm_policy_kill(ret);
+-	if (bin && delete)
+-		xfrm_policy_inexact_prune_bin(bin);
+ 	return ret;
+ }
+ EXPORT_SYMBOL(xfrm_policy_bysel_ctx);

@@ -16,7 +16,7 @@ env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_resukisu_cctv18
   # v112 pins (reproducible build). Change deliberately, in pairs where noted.
   # Single version label for file names, banner, artifact and summary.
-  OX_VERSION: "v116"
+  OX_VERSION: "v117"
   CCTV18_ASSETS_REF: "1f68e2c058416a79dcdc5f5052000d8b7d3e7d36"
   CCTV18_KERNEL_COMMIT: "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   # v112: who implements SELinux hiding.
@@ -603,9 +603,15 @@ jobs:
             timer_lock_sighand kernel/time/posix-cpu-timers.c
           # Reviewed 6.6-stable backports made for this exact source. No fuzz allowed.
           # Set OX_SECURITY_BATCHES to "" to build without them (for bisecting).
-          for batch in ${OX_SECURITY_BATCHES-batch-1}; do
+          # Security backports may never edit a file that SUSFS edits.
+          OX_SUSFS_DIR="$GITHUB_WORKSPACE/kernel_workspace/susfs4ksu/kernel_patches"
+          bash "$GITHUB_WORKSPACE/scripts/check-susfs-untouched.sh" "$OX_SUSFS_DIR" \
+            "$OX_SUSFS_DIR/50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" \
+            "$GITHUB_WORKSPACE"/patches/security/*.patch "$GITHUB_WORKSPACE"/patches/security/batch-*/*.patch \
+            | tee "$GITHUB_WORKSPACE/_ox_debug/susfs-untouched.txt"
+          for batch in ${OX_SECURITY_BATCHES-batch-1 batch-2}; do
             for file in "$GITHUB_WORKSPACE/patches/security/$batch"/*.patch; do
-              subject="$(sed -n 's/^Subject: \[PATCH\] //p' "$file" | head -1)"
+              subject="$(awk '/^Subject: /{sub(/^Subject: \[PATCH\] /,"");t=$0;on=1;next} on&&/^ /{t=t $0;next} on{print t;exit}' "$file")"
               if ! patch -p1 -N -F0 < "$file" > "$GITHUB_WORKSPACE/_ox_debug/sec-last.log" 2>&1; then
                 cat "$GITHUB_WORKSPACE/_ox_debug/sec-last.log"
                 echo "::error::$batch/$(basename "$file") does not apply."; exit 1
@@ -1288,7 +1294,7 @@ jobs:
           # the FINAL .config. Previously four options were requested that no root
           # project defines, so olddefconfig silently dropped them and the build
           # looked correct while the features were absent. This turns that class of
-          # silent failure into a visible warning.
+          # silent failure into a failed build.
           {
             echo "SUSFS config audit (expected =y unless noted)"
             for s in CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
@@ -1300,7 +1306,7 @@ jobs:
                 echo "  OK       ${s}=y"
               else
                 echo "  MISSING  ${s} (requested but not enabled)"
-                echo "::warning::SUSFS option ${s} was requested but is NOT enabled in the final .config."
+                echo "${s}" >> "$GITHUB_WORKSPACE/_ox_debug/susfs-missing.txt"
               fi
             done
             if grep -q "^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" out/.config; then
@@ -1315,6 +1321,11 @@ jobs:
               echo "  OK       CONFIG_KSU_SUSFS_ENABLE_LOG disabled (battery-friendly)"
             fi
           } | tee "$GITHUB_WORKSPACE/_ox_debug/susfs-config-audit.txt" || true
+          # A build that lost a hiding feature must never reach a phone.
+          if [ "${{ inputs.SUSFS }}" = "On" ] && [ -s "$GITHUB_WORKSPACE/_ox_debug/susfs-missing.txt" ]; then
+            echo "::error::SUSFS features missing from the final config: $(tr '\n' ' ' < "$GITHUB_WORKSPACE/_ox_debug/susfs-missing.txt")"
+            exit 1
+          fi
 
       - name: "Build kernel"
         id: build

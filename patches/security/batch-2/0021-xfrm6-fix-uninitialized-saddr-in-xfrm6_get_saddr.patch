@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 08:23:02 +0800
+Subject: [PATCH] xfrm6: fix uninitialized saddr in xfrm6_get_saddr()
+
+[ Upstream commit 1799d8abeabc68ec05679292aaf6cba93b343c05 ]
+Linux 6.6-stable commit 719918fc88df6da023dfff370cd965151a5afd7f
+---
+ net/ipv6/xfrm6_policy.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/net/ipv6/xfrm6_policy.c b/net/ipv6/xfrm6_policy.c
+index f24faa78e..e5d76e782 100644
+--- a/net/ipv6/xfrm6_policy.c
++++ b/net/ipv6/xfrm6_policy.c
+@@ -57,6 +57,7 @@ static int xfrm6_get_saddr(xfrm_address_t *saddr,
+ 	struct dst_entry *dst;
+ 	struct net_device *dev;
+ 	struct inet6_dev *idev;
++	int err;
+ 
+ 	dst = xfrm6_dst_lookup(params);
+ 	if (IS_ERR(dst))
+@@ -68,9 +69,11 @@ static int xfrm6_get_saddr(xfrm_address_t *saddr,
+ 		return -EHOSTUNREACH;
+ 	}
+ 	dev = idev->dev;
+-	ipv6_dev_get_saddr(dev_net(dev), dev, &params->daddr->in6, 0,
+-			   &saddr->in6);
++	err = ipv6_dev_get_saddr(dev_net(dev), dev, &params->daddr->in6, 0,
++				 &saddr->in6);
+ 	dst_release(dst);
++	if (err)
++		return -EHOSTUNREACH;
+ 	return 0;
+ }
+ 
