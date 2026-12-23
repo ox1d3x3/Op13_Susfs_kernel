@@ -1327,26 +1327,21 @@ jobs:
             exit 1
           fi
 
-      # Kernel Engine: one signed, encrypted comment line at the end of the config text the
-      # kernel already embeds. No code, no config or symbol change. X1 Kernel Manager
-      # verifies it. Without the secret (forks) the kernel builds normally, unstamped.
+      # Kernel Engine: one scrambled comment line at the end of the config text the kernel
+      # already embeds. No code, no config or symbol change. X1 Kernel Manager reads it.
+      # Only builds from the ox1d3x3 repo get it; forks build normally without it.
       - name: "Kernel Engine stamp"
+        if: github.repository == 'ox1d3x3/Op13_Susfs_kernel'
         shell: bash
-        env:
-          OX_STAMP_KEY: ${{ secrets.OX_STAMP_KEY }}
         run: |
           set -euo pipefail
           cd kernel_workspace/common
-          if [ -z "$OX_STAMP_KEY" ]; then
-            echo "::notice title=Kernel Engine::No OX_STAMP_KEY secret; this kernel will not carry the Ox1d3x3 stamp."
-            exit 0
-          fi
           # What the build will embed: the final config, after config.patch's one display edit.
           cp out/.config "$RUNNER_TEMP/ox_config"
           if grep -q 'define config_fix' kernel/Makefile; then
             sed -i 's/^CONFIG_IP6_NF_NAT=y$/CONFIG_IP6_NF_NAT=n/' "$RUNNER_TEMP/ox_config"
           fi
-          node "$GITHUB_WORKSPACE/scripts/ox-stamp.mjs" sign "$RUNNER_TEMP/ox_config" ox_stamp.txt \
+          node "$GITHUB_WORKSPACE/scripts/ox-stamp.mjs" seal "$RUNNER_TEMP/ox_config" ox_stamp.txt \
             lane="BakaSU" ver="$OX_VERSION" build="$GITHUB_RUN_NUMBER" time="$(date +%s)" \
             base="$(make -s kernelversion)" \
             susfs="$(sed -n 's/^#define SUSFS_VERSION "\(.*\)"/\1/p' include/linux/susfs.h 2>/dev/null | head -1 || true)" \
@@ -1443,11 +1438,11 @@ jobs:
             exit 1
           fi
 
-          # The stamp must verify in the finished kernel, with the same code the module uses.
+          # The stamp must open in the finished kernel, with the same code the module uses.
           if [ -f ox_stamp.txt ]; then
             scripts/extract-ikconfig "$image" > "$RUNNER_TEMP/ox_ikconfig"
             node "$GITHUB_WORKSPACE/scripts/ox-stamp.mjs" check "$RUNNER_TEMP/ox_ikconfig" | tee "$GITHUB_WORKSPACE/_ox_debug/kernel-engine.txt" \
-              || { echo "::error title=Kernel Engine::the stamp does not verify in the finished kernel."; exit 1; }
+              || { echo "::error title=Kernel Engine::the stamp cannot be read back from the finished kernel."; exit 1; }
           fi
 
           cp -f "$image" "$GITHUB_WORKSPACE/artifacts/Image_OP13_ReSukiSU_CCTV18_inline_stocklike_${{ env.OX_VERSION }}"

@@ -722,12 +722,12 @@ async function loadInit(){try{INIT=kvParse((await ox("ui-init")).stdout);}catch(
 /* ---------- v2.20.0: Kernel Engine (see stamp.js) ---------- */
 async function refreshEngine(){
   const box=$("engine");let r={state:"unavailable"};
-  try{const s=kvParse((await ox("stamp")).stdout);if(s.read==="1")r=await OxStamp.verify(s.blob,s.sha);}catch(_){}
+  try{const s=kvParse((await ox("stamp")).stdout);if(s.read==="1")r=await OxStamp.open(s.blob,s.sha);}catch(_){}
   if(r.state==="unavailable"){renderUI(box,"T\tEngine\tCould not check\tThe kernel or this manager app does not allow the check\twarn");return;}
-  if(r.state!=="verified"){renderUI(box,"T\tEngine\tNon-Ox1d3x3 kernel\tNo valid Ox1d3x3 build stamp in this kernel\tinfo");return;}
+  if(r.state!=="own"){renderUI(box,"T\tEngine\tNon-Ox1d3x3 kernel\tThis is not an Ox1d3x3 build\tinfo");return;}
   const i=r.info,d=new Date(Number(i.time)*1000);
   const when=d.toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
-  renderUI(box,["T\tEngine\tOP SUSFS Kernel by Ox1d3x3\tVerified genuine build\tok",
+  renderUI(box,["T\tEngine\tOP SUSFS Kernel by Ox1d3x3\tOfficial build recognised\tok",
     "R\tVersion\t"+i.lane+" "+i.ver+" (build "+i.build+")","R\tCooked\t"+when,"R\tBase\tLinux "+i.base,
     "R\tSUSFS\t"+i.susfs,"R\tRoot driver\t"+i.driver,"R\tSecurity\t"+i.patches+" extra patches"].join("\n"));
 }
