@@ -16,7 +16,7 @@ env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_sukisu_cctv18
   # v115 pins (reproducible build).
   # Single version label for file names, banner, artifact and summary.
-  OX_VERSION: "v118"
+  OX_VERSION: "v119"
   CCTV18_ASSETS_REF: "1f68e2c058416a79dcdc5f5052000d8b7d3e7d36"
   CCTV18_KERNEL_COMMIT: "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   # Flasher (AnyKernel3) branding -- matches the release template.
@@ -99,6 +99,12 @@ on:
         default: "On"
       bbg:
         description: "Baseband Guard LSM (cctv18/Baseband-guard, pinned a5b57f1): blocks writes to modem/baseband partitions from Android. Added as an LSM (CONFIG_BBG + LSM list). v114/v110: actually installed now (earlier versions searched for a patch that does not exist and silently skipped)."
+        required: true
+        type: choice
+        options: ["On", "Off"]
+        default: "On"
+      autofdo:
+        description: "AutoFDO: optimise with Google's real-phone profile, shipped in the kernel source. Changes code layout only, no feature or config change. Off = same kernel as before v116/v119."
         required: true
         type: choice
         options: ["On", "Off"]
@@ -1218,6 +1224,14 @@ jobs:
           set_y CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE
           set_n CONFIG_CC_OPTIMIZE_FOR_SIZE
 
+          # Google collected this profile on 6.6.111 with the same compiler (r510928).
+          if [ "${{ inputs.autofdo }}" = "On" ]; then
+            [ -s android/gki/aarch64/afdo/kernel.afdo ] || { echo "::error::AutoFDO profile is not in this kernel source."; exit 1; }
+            set_y CONFIG_AUTOFDO_CLANG
+          else
+            set_n CONFIG_AUTOFDO_CLANG
+          fi
+
           # v115: ZRAM stays a MODULE, exactly like stock GKI (CONFIG_ZRAM=m,
           # CONFIG_ZSMALLOC=m). Building them in (=y, every release up to v111/v114)
           # makes custom recovery (AERA) hang at the boot logo: recovery's first-stage
@@ -1458,6 +1472,9 @@ jobs:
           fi
 
           MAKE_ARGS=(O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang")
+          if [ "${{ inputs.autofdo }}" = "On" ]; then
+            MAKE_ARGS+=(CLANG_AUTOFDO_PROFILE="$PWD/android/gki/aarch64/afdo/kernel.afdo")
+          fi
           echo "==> Building Image"
           # ---- v115: deterministic driver version (SukiSU Nova) ----
           # The driver Makefile computes KSU_VERSION = VERSION_BASE + LOCAL_COUNT -
@@ -1482,6 +1499,15 @@ jobs:
           MAKE_ARGS+=("GITHUB_COMMITS=$SUKISU_VERSION_COMMITS")
 
           make -j"$(nproc --all)" "${MAKE_ARGS[@]}" Image 2>&1 | tee "$GITHUB_WORKSPACE/_ox_debug/build.log"
+
+          # AutoFDO without its profile still builds, so prove the profile reached the compiler.
+          if [ "${{ inputs.autofdo }}" = "On" ]; then
+            grep -q 'fprofile-sample-use=.*kernel\.afdo' out/drivers/android/.binder.o.cmd \
+              || { echo "::error::AutoFDO was requested but the profile was not used."; exit 1; }
+            if grep -qE 'section mismatch|profile-sample|hash mismatch|Could not (open|read) profile' "$GITHUB_WORKSPACE/_ox_debug/build.log"; then
+              echo "::warning title=autofdo::$(grep -m3 -E 'section mismatch|profile-sample|hash mismatch|Could not (open|read) profile' "$GITHUB_WORKSPACE/_ox_debug/build.log" | tr '\n' ' ')"
+            fi
+          fi
           # v116/v113: vendor hooks restored for OTA modules must be exported
           for sym in __tracepoint_android_vh_mm_get_zone_mark; do
             if grep -q " ${sym}$" out/System.map; then
