@@ -1584,3 +1584,9 @@ if [ -f "$MODDIR/ox/health.sh" ]; then
 elif [ -f "${0%/*}/health.sh" ]; then
   . "${0%/*}/health.sh"
 fi
+# v2.21.0: developer mode. Uses health.sh and stamp.sh.
+if [ -f "$MODDIR/ox/devmode.sh" ]; then
+  . "$MODDIR/ox/devmode.sh"
+elif [ -f "${0%/*}/devmode.sh" ]; then
+  . "${0%/*}/devmode.sh"
+fi

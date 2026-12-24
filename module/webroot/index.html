@@ -309,6 +309,15 @@
     <div class="mono" id="health">Not run yet</div>
   </div>
   <div class="card">
+    <div class="title2">Developer mode</div>
+    <div class="swrow">
+      <div><span class="t">Record while testing a kernel</span><span class="s">Keeps kernel warnings, crash messages, restarts, sleep and battery use in the background. It only reads and does not keep the phone awake.</span></div>
+      <label class="sw"><input id="devMode" type="checkbox" /><span class="sl"></span></label>
+    </div>
+    <div class="row"><button id="btnDevExport">Export log</button><button id="btnDevStatus">Refresh</button><button id="btnDevClear">Clear</button></div>
+    <div class="mono" id="dev">Off</div>
+  </div>
+  <div class="card">
     <div class="title2">Device</div>
     <div class="hint" style="margin-bottom:10px">Live snapshot of the device, kernel, root and resources.</div>
     <div class="row"><button id="btnDevice">Refresh device info</button></div>
@@ -760,7 +769,7 @@ async function renderTargets(){
   catch(e){$("targets").textContent="error: "+e.message;}
 }
 const sectionLoaders={
-  dash:async()=>{await Promise.all([refreshEngine(),refreshDevice(),refreshStatus()]);},
+  dash:async()=>{if($("devMode").checked)oxTo("dev","dev-status","No output");await Promise.all([refreshEngine(),refreshDevice(),refreshStatus()]);},
   batt:async()=>{await refreshLive();},
   hide:async()=>{await refreshHardening();},
   integ:async()=>{await Promise.all([refreshInteg(),renderTargets()]);},
@@ -844,6 +853,7 @@ function fillForm(){
   $("tcpCc").value=cfg("tcp_cc","auto");$("theme").value=cfg("theme","auto");$("charge").value=cfg("charge_mode","normal");
   $("autorefresh").value=cfg("live_interval","5000");$("zramEnable").checked=on(cfg("zram_enable","1"));$("ramExpand").checked=on(cfg("ram_expand","1"));
   applyTheme(cfg("theme","auto"));setLiveInterval(cfg("live_interval","off"));
+  $("devMode").checked=INIT.dev_mode==="1";
   if(INIT.version)$("subtitle").textContent="v"+INIT.version+" · "+(INIT.root_name||"root")+" · SUSFS";
   // mark ZRAM algorithms this kernel cannot use
   const supported=(INIT.zram_algs||"").split(/\s+/).filter(Boolean);
@@ -917,6 +927,10 @@ function wireHiding(){
   $("btnHardening").addEventListener("click",refreshHardening);
   $("btnAttest").addEventListener("click",()=>oxTo("hardening","attest","attestation check failed"));
   $("btnSuCheck").addEventListener("click",()=>oxTo("hardening","sucheck","no output"));
+  $("devMode").addEventListener("change",async e=>{await oxTo("dev",e.target.checked?"dev-on":"dev-off","No output");});
+  $("btnDevStatus").addEventListener("click",()=>oxTo("dev","dev-status","No output"));
+  $("btnDevExport").addEventListener("click",async()=>{KSU.toast("Collecting the log...");await oxTo("dev","dev-export","No output");});
+  $("btnDevClear").addEventListener("click",()=>oxTo("dev","dev-clear","No output"));
   $("btnHealth").addEventListener("click",()=>oxTo("health","health","No output"));
   $("btnVsym").addEventListener("click",async()=>{KSU.toast("Reading vendor modules, about a minute...");await oxTo("health","vendor-symbols","No output");});
   $("btnDiag").addEventListener("click",async()=>{KSU.toast("Collecting diagnostic...");await oxTo("hardening","diag","no output");try{await ox("diag-save");}catch(_){}});
