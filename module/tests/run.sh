@@ -58,4 +58,45 @@ TB
 chmod +x "$T/toybox"; _ox_tb() { echo "$T/toybox"; }; VSYM_DIRS="$T/ko"; VSYM_OUT="$T/dl"
 vendor_symbols_save >/dev/null
 is "vendor symbol list" "$(cat "$T/dl"/vendor-symbols-*.txt)" kmalloc
+
+# ---- developer mode ----
+HERE="$PWD/tests"; OX_UI=0; BC=1
+getprop() { case "$1" in sys.boot.reason) echo "$REASON" ;; sys.boot_completed) echo "$BC" ;; ro.serialno) echo AB12CD34 ;; ro.build.display.id) echo "CPH2653_17.0.1.202(EX01)" ;; esac; }
+root_impl_name() { echo BakaSU; }; susfs_capabilities() { :; }; stamp_read() { echo read=1; }
+ps() { :; }; mkdir -p "$SYS/class/power_supply/battery" "$SYS/power/suspend_stats"
+echo 80 > "$SYS/class/power_supply/battery/capacity"; echo Discharging > "$SYS/class/power_supply/battery/status"
+echo "1 1" > "$PROC/uptime"; echo "1 1 1" > "$PROC/loadavg"; echo "MemTotal: 1 kB" > "$PROC/meminfo"
+DMF="$HERE/dmesg-slub.txt"; dmesg() { cat "$DMF"; }
+EV="$DEV_DIR/now/events"; TR="$DEV_DIR/now/traces"
+dev_scan
+is "both problems found, binder_debug ignored" "$(grep -c . "$EV")" 2
+is "the driver behind the warning is named" "$(grep -c 'mm/slub.c:2136.*|oplus_bsp_schedinfo$' "$EV")" 1
+is "trace kept" "$(grep -c 'insert_hot_thread' "$TR")" 1
+is "module list left out" "$(grep -c 'qcrypto_msm_dlkm\|Modules linked' "$TR")" 0
+dev_scan; is "same log is not counted twice" "$(grep -c . "$EV")" 2
+dev_count "$EV"; is "OnePlus warning counted as known" "$_ev_known $_ev_krn" "1 1"
+rm -rf "$DEV_DIR/now"; ( dev_scan & dev_scan & wait ); is "two looks at once count once" "$(grep -c . "$EV")" 2
+is "no lock left behind" "$(ls -d "$DEV_DIR/lock" 2>/dev/null)" ""
+echo b9 > "$PROC/sys/kernel/random/boot_id"; dev_scan; is "counted again after a restart" "$(grep -c . "$EV")" 4
+echo b10 > "$PROC/sys/kernel/random/boot_id"; dev_scan; is "trace text kept only twice" "$(grep -c 'insert_hot_thread' "$TR")" 2
+BC=0; rm -rf "$DEV_DIR/now"; dev_scan; dev_sample
+is "no wrong date before boot is complete" "$(cut -d'|' -f1 "$EV" | sort -u) $([ -e "$DEV_DIR/now/samples" ] && echo sample)" "early boot "; BC=1
+printf '%s\n' '0|n0|90|Discharging' '7200|n1|80|Discharging' '10000|c|85|Charging' '20000|a|80|Discharging' '27200|b|77|Discharging' '48800|z|75|Discharging' > "$T/bat"
+is "quietest stretch skips the charger" "$(dev_idle "$T/bat")" "b|z|6.0|2|0.3"
+is "no answer from too little data" "$(head -3 "$T/bat" > "$T/b2"; dev_idle "$T/b2")" ""
+DMF="$T/dm"; printf '%s\n' '[ 9.1] wlan: bssid aa:bb:cc:dd:ee:ff ssid: HomeNet ip 192.168.1.20 fe80:1:2:3:4:5 imei 123456789012345 sn AB12CD34' '[ 9.2] pc : foo+0x1c/0x20' > "$DMF"
+dev_enable() { mkdir -p "$DEV_DIR"; : > "$DEV_DIR/on"; }; dev_start() { :; }; dev_enable
+cp "$T/bat" "$DEV_DIR/now/samples"; echo 'd|b|1|WARNING: test event|some_driver' > "$EV"; echo 'trace text here' > "$TR"
+dev_export >/dev/null; X="$(ls "$T/dl"/X1-log-*.txt)"
+is "export is complete" "$(tail -n 1 "$X")" "######## END"
+sect() { sed -n "/^######## $1/,/^\$/p" "$X"; }
+is "export has the events" "$(sect EVENTS | grep -c 'some_driver$')" 1
+is "export has the traces" "$(sect TRACES | grep -c 'trace text here')" 1
+is "export has the battery samples" "$(sect BATTERY | grep -c charging)" "$(grep -c charging "$DEV_DIR/now/samples")"
+is "private details removed" "$(grep -cE 'aa:bb:cc|HomeNet|192\.168|fe80:1|123456789012345|AB12CD34' "$X")" 0
+is "firmware version kept" "$(grep -c '17.0.1.202' "$X")" 1
+is "kernel addresses kept" "$(grep -c 'foo+0x1c/0x20' "$X")" 1
+REL=6.6.118-other-4k; dev_scan
+is "a new kernel starts fresh and keeps the last" "$(cat "$DEV_DIR/prev/kernel" | cut -d' ' -f1)" 6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k
+dev_disable; is "switch off" "$(dev_status | grep -c 'Recording *: off')" 1
 exit "$fail"

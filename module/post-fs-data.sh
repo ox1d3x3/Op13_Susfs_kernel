@@ -4,6 +4,10 @@
 
 cfg_clear_temp || true
 
+# v2.21.0: developer mode recorder, early, because the first warnings of a boot
+# are gone from the kernel log minutes later. Only if you turned it on.
+command -v dev_start >/dev/null 2>&1 && dev_start
+
 # Refresh kernel config cache each boot
 rm -f /data/adb/ox_kernel_manager/kconfig.cache /data/adb/ox_kernel_manager/kconfig.src 2>/dev/null || true
 

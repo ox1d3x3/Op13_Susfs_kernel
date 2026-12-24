@@ -865,6 +865,7 @@ cmd_ui_init() {
     echo "cfg.$k=$v"
   done
   echo "feature_writes=$(feature_writes_allowed && echo 1 || echo 0)"
+  echo "dev_mode=$(dev_on && echo 1 || echo 0)"
   echo "root_name=$(root_impl_name)"
   for f in su_compat kernel_umount selinux_hide; do echo "feat.$f=$(feature_value "$f")"; done
   echo "zram_algs=$(zram_supported_algs)"
@@ -915,6 +916,13 @@ case "${1-}" in
   health) health_check ;;
   stamp) stamp_read ;;
   vendor-symbols) vendor_symbols_save ;;
+  dev-on) dev_enable; dev_status ;;
+  dev-off) dev_disable; dev_status ;;
+  dev-scan) if dev_on; then dev_scan; fi ;;
+  dev-run) dev_run ;;
+  dev-status) dev_status ;;
+  dev-export) dev_export ;;
+  dev-clear) dev_clear ;;
   attest) cmd_attest ;;
   zram-on) cfg_set zram_enable 1; cmd_zram_apply ;;
   zram-off) cfg_set zram_enable 0; cmd_zram_apply ;;
