@@ -2,6 +2,7 @@ name: X1 Kernel Manager
 
 on:
   push:
+    branches: [main]
     paths: ["module/**", "scripts/ox-stamp.mjs", ".github/workflows/module.yml"]
   pull_request:
     paths: ["module/**", "scripts/ox-stamp.mjs", ".github/workflows/module.yml"]
@@ -9,6 +10,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   module:

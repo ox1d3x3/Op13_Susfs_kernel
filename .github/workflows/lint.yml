@@ -6,6 +6,7 @@ name: Lint Workflows
 
 on:
   push:
+    branches: [main]
     paths:
       - ".github/workflows/**"
       - "action.yml"
@@ -17,6 +18,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
