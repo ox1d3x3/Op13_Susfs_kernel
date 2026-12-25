@@ -84,7 +84,17 @@ is "no wrong date before boot is complete" "$(cut -d'|' -f1 "$EV" | sort -u) $([
 printf '%s\n' '0|n0|90|Discharging' '7200|n1|80|Discharging' '10000|c|85|Charging' '20000|a|80|Discharging' '27200|b|77|Discharging' '48800|z|75|Discharging' > "$T/bat"
 is "quietest stretch skips the charger" "$(dev_idle "$T/bat")" "b|z|6.0|2|0.3"
 is "no answer from too little data" "$(head -3 "$T/bat" > "$T/b2"; dev_idle "$T/b2")" ""
-DMF="$T/dm"; printf '%s\n' '[ 9.1] wlan: bssid aa:bb:cc:dd:ee:ff ssid: HomeNet ip 192.168.1.20 fe80:1:2:3:4:5 imei 123456789012345 sn AB12CD34' '[ 9.2] pc : foo+0x1c/0x20' > "$DMF"
+printf '%s\n' '0|a|64|Discharging' '7000|b|52|Discharging' '9000|c|57|Discharging' '52300|z|36|Discharging' > "$T/bat3"
+is "charging nobody saw still splits a stretch" "$(dev_idle "$T/bat3")" "c|z|12.0|21|1.7"
+dev_known 'WARNING: block/bdev.c:652 blkdev_flush_mapping+0x134/0x144|oplus_bsp_dfr_kmsg_wb'; is "known driver message" $? 0
+dev_known 'WARNING: block/bdev.c:652 blkdev_flush_mapping+0x134/0x144|kernel'; is "same line without that driver is still raised" $? 1
+dev_known 'x: INFO: task cpudmof/3:1118 blocked for more than 60 seconds.|kernel'; is "parked driver thread" $? 0
+dev_known 'x: INFO: task kswapd0:94 blocked for more than 60 seconds.|kernel'; is "other stuck task is raised" $? 1
+DMF="$T/dm"; echo '[  100.5] a' > "$DMF"; : > "$DEV_DIR/now/beat"; _prev=""; dev_beat 0; echo '[  290.1] a' > "$DMF"; dev_beat 180
+is "on time" "$(cat "$DEV_DIR/now/beat")" "2|0"
+echo '[ 1470.1] a' > "$DMF"; dev_beat 180; is "a pause is counted" "$(cat "$DEV_DIR/now/beat")" "3|1000"
+is "and shown" "$(dev_status | grep -c 'paused for 16 min')" 1
+printf '%s\n' '[ 9.1] wlan: bssid aa:bb:cc:dd:ee:ff ssid: HomeNet ip 192.168.1.20 fe80:1:2:3:4:5 imei 123456789012345 sn AB12CD34' '[ 9.15] WMA: src addr 74:125:68:188 Src_mac: 58:9c:fc:**:**:3b' '[ 9.2] pc : foo+0x1c/0x20' > "$DMF"
 dev_enable() { mkdir -p "$DEV_DIR"; : > "$DEV_DIR/on"; }; dev_start() { :; }; dev_enable
 cp "$T/bat" "$DEV_DIR/now/samples"; echo 'd|b|1|WARNING: test event|some_driver' > "$EV"; echo 'trace text here' > "$TR"
 dev_export >/dev/null; X="$(ls "$T/dl"/X1-log-*.txt)"
@@ -93,7 +103,7 @@ sect() { sed -n "/^######## $1/,/^\$/p" "$X"; }
 is "export has the events" "$(sect EVENTS | grep -c 'some_driver$')" 1
 is "export has the traces" "$(sect TRACES | grep -c 'trace text here')" 1
 is "export has the battery samples" "$(sect BATTERY | grep -c charging)" "$(grep -c charging "$DEV_DIR/now/samples")"
-is "private details removed" "$(grep -cE 'aa:bb:cc|HomeNet|192\.168|fe80:1|123456789012345|AB12CD34' "$X")" 0
+is "private details removed" "$(grep -cE 'aa:bb:cc|HomeNet|192\.168|74:125|58:9c|fe80:1|123456789012345|AB12CD34' "$X")" 0
 is "firmware version kept" "$(grep -c '17.0.1.202' "$X")" 1
 is "kernel addresses kept" "$(grep -c 'foo+0x1c/0x20' "$X")" 1
 REL=6.6.118-other-4k; dev_scan

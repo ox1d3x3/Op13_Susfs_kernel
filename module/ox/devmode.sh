@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# X1 Kernel Manager - developer mode (v2.21.0)
+# X1 Kernel Manager - developer mode (v2.21.1)
 #
 # Off by default. While on, it keeps what the kernel log forgets: every kernel
 # warning/crash message with its trace, plus a battery and sleep sample now and
@@ -38,7 +38,7 @@ dev_prepare() {
     fi
     echo "$_k" > "$DEV_DIR/now/kernel"
   fi
-  for _x in last events; do [ -f "$DEV_DIR/now/$_x" ] || : > "$DEV_DIR/now/$_x"; done
+  for _x in last events beat; do [ -f "$DEV_DIR/now/$_x" ] || : > "$DEV_DIR/now/$_x"; done
   [ -s "$DEV_DIR/now/since" ] || { dev_booted && date '+%F %H:%M' > "$DEV_DIR/now/since"; }
   return 0
 }
@@ -112,7 +112,7 @@ dev_sample() {
 
 # Quietest stretch of 4 hours or more off the charger: "from|to|hours|percent used"
 dev_idle() {
-  awk -F'|' '$3 ~ /^[0-9]+$/ { if ($4 != "Discharging") { g++; next } n++; t[n]=$1; w[n]=$2; c[n]=$3; s[n]=g }
+  awk -F'|' '$3 ~ /^[0-9]+$/ { if ($4 != "Discharging") { g++; next } if (n && $3 > c[n]) g++; n++; t[n]=$1; w[n]=$2; c[n]=$3; s[n]=g }
     END { best = -1
       for (i = 1; i < n; i++) for (j = i + 1; j <= n && s[j] == s[i]; j++) {
         h = (t[j] - t[i]) / 3600; if (h < 4) continue
@@ -123,12 +123,33 @@ dev_idle() {
       if (best >= 0) print o }' "${1:-$DEV_DIR/now/samples}" 2>/dev/null
 }
 
+# Seconds the phone has been awake: the kernel log clock stops during sleep.
+dev_awake() { dmesg 2>/dev/null | tail -n 20 | sed -n 's/^\[ *\([0-9]*\)\..*/\1/p' | tail -n 1; }
+
+# beat: checks done | seconds awake but not watched. A paused recorder must show.
+dev_beat() {
+  _aw="$(dev_awake)"; _bn=0; _bl=0
+  IFS='|' read -r _bn _bl < "$DEV_DIR/now/beat" 2>/dev/null
+  if [ -n "$_prev" ] && [ -n "$_aw" ]; then
+    _late=$((_aw - _prev - $1))
+    [ "$_late" -gt 60 ] && _bl=$((${_bl:-0} + _late))
+  fi
+  _prev="$_aw"
+  echo "$((${_bn:-0} + 1))|${_bl:-0}" > "$DEV_DIR/now/beat"
+}
+
 dev_run() {
   dev_on || return 0
   mkdir -p "$DEV_DIR"; echo $$ > "$DEV_DIR/pid"
-  _n=0
+  # Switched on from the WebUI we would live in the manager app's process group,
+  # and Android pauses that with the app. Same move ksud makes for its own work.
+  for _g in /acct /dev/cg2_bpf /sys/fs/cgroup /dev/memcg/apps; do
+    [ -f "$_g/cgroup.procs" ] && echo $$ >> "$_g/cgroup.procs"
+  done 2>/dev/null
+  _n=0; _prev=""; _nap=0
   while dev_on && [ "$(cat "$DEV_DIR/pid" 2>/dev/null)" = "$$" ]; do
     dev_scan
+    dev_beat "$_nap"
     # the log fills fastest while booting, so look more often at first
     if [ "$_n" -lt 12 ]; then _nap=20; else _nap=180; fi
     [ $((_n % 4)) = 0 ] && dev_sample
@@ -136,9 +157,22 @@ dev_run() {
   done
 }
 
-# OnePlus' own stutter tracker asks for memory with two options that do not mix;
-# the kernel says so once per boot and carries on. Not ours, harmless.
-dev_known() { case "$1" in *mm/slub.c:*oplus_bsp_schedinfo) return 0 ;; esac; return 1; }
+# Seen on a healthy CPH2653 (17.0.1.202) and traced to OnePlus or Qualcomm drivers.
+# None comes from our patches. Still listed in the export, just not raised as new.
+#   slub       stutter tracker asks for memory with two options that do not mix
+#   page_alloc camera driver asks for a large block that may not fail, at boot
+#   manage     Wi-Fi driver switches a wake interrupt off twice
+#   bdev       OnePlus' log writer closes its partition while still holding it
+#   sched.h    Qualcomm scheduler module wakes a task inside a task switch
+#   sch_generic OnePlus network module reads a queue without the lock
+#   hung task  driver threads that wait uninterruptibly by design (load is ~11 idle)
+dev_known() {
+  case "$1" in
+    *mm/slub.c:*"|oplus_bsp_schedinfo"|*mm/page_alloc.c:*"|camera"|*kernel/irq/manage.c:*"|cnss2") return 0 ;;
+    *block/bdev.c:*"|oplus_bsp_dfr_kmsg_wb"|*sched/sched.h:*"|sched_walt"|*sch_generic.h:*"|oplus_network_sched") return 0 ;;
+    *"INFO: task cpudmof/"*|*"INFO: task osml_monitor:"*|*"INFO: task adci_thread:"*) return 0 ;;
+  esac; return 1
+}
 
 dev_count() {  # sets _ev_all _ev_known _ev_drv _ev_krn
   _ev_all=0; _ev_known=0; _ev_drv=0; _ev_krn=0
@@ -166,7 +200,12 @@ dev_status() {
   dev_count "$_d/events"
   if [ "$_ev_krn" -gt 0 ]; then ui_row "Kernel problems" "$_ev_krn" bad; else ui_row "Kernel problems" "none" ok; fi
   if [ "$_ev_drv" -gt 0 ]; then ui_row "With a driver in the trace" "$_ev_drv" warn; fi
-  [ "$_ev_known" -gt 0 ] && ui_row "Known, harmless (OnePlus)" "$_ev_known"
+  [ "$_ev_known" -gt 0 ] && ui_row "Known driver messages" "$_ev_known"
+  IFS='|' read -r _bn _bl < "$_d/beat" 2>/dev/null
+  if [ "${_bl:-0}" -gt 600 ]; then
+    ui_row "Background checks" "${_bn:-0}, but paused for $((_bl/60)) min" warn
+    ui_note "Warnings from that time may be missing. Reboot with developer mode on." warn
+  else ui_row "Background checks" "${_bn:-0}"; fi
   _i="$(dev_idle)"
   if [ -n "$_i" ]; then ui_row "Quietest battery use" "$(echo "$_i" | awk -F'|' '{print $5 "% per hour (" $4 "% in " $3 " h)"}')"
   else ui_row "Quietest battery use" "needs 4 hours off the charger"; fi
@@ -187,7 +226,7 @@ dev_redact() {
     -e 's/([0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}/<ipv6>/g' \
     -e 's/([Ss][Ss][Ii][Dd][ :=]+)[^ ,]+/\1<hidden>/g'
 }
-dev_redact_log() { sed -E -e 's/(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}/\1<ip>/g' -e 's/[0-9]{15,}/<number>/g'; }
+dev_redact_log() { sed -E -e 's/(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}/\1<ip>/g' -e 's/(addr:? )[0-9]{1,3}(:[0-9]{1,3}){3}/\1<ip>/g' -e 's/([0-9A-Fa-f]{2}:){3}\*\*:\*\*:[0-9A-Fa-f]{2}/<mac>/g' -e 's/[0-9]{15,}/<number>/g'; }
 
 dev_export() {
   ( OX_UI=0; dev_scan; dev_sample ) >/dev/null 2>&1
@@ -210,6 +249,7 @@ dev_export() {
     _s "CRASH LOGS (pstore)"; ls -l "$SYS/fs/pstore" 2>/dev/null
     for _p in "$SYS"/fs/pstore/*; do [ -f "$_p" ] && { echo "== ${_p##*/}"; tail -n 300 "$_p"; }; done
     _s "BATTERY AND SLEEP (time|date|%|state|temp x10|sleeps|failed)"; cat "$DEV_DIR/now/samples" 2>/dev/null
+    _s "RECORDER"; echo "checks|awake but unwatched s: $(cat "$DEV_DIR/now/beat" 2>/dev/null)"; echo "awake s: $(dev_awake)"; echo "group: $(tr '\n' ' ' < "/proc/$(cat "$DEV_DIR/pid" 2>/dev/null)/cgroup" 2>/dev/null)"
     _s "SLEEP STATS"; for _p in "$SYS"/power/suspend_stats/*; do [ -f "$_p" ] && echo "${_p##*/}: $(cat "$_p" 2>/dev/null)"; done
     _s "TOP WAKE SOURCES (ms held|count|name)"
     for _p in "$SYS"/class/wakeup/*; do [ -r "$_p/total_time_ms" ] && echo "$(cat "$_p/total_time_ms")|$(cat "$_p/active_count")|$(cat "$_p/name")"; done 2>/dev/null | sort -t'|' -rn | head -n 20
