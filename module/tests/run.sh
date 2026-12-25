@@ -76,7 +76,7 @@ is "module list left out" "$(grep -c 'qcrypto_msm_dlkm\|Modules linked' "$TR")" 
 dev_scan; is "same log is not counted twice" "$(grep -c . "$EV")" 2
 dev_count "$EV"; is "OnePlus warning counted as known" "$_ev_known $_ev_krn" "1 1"
 rm -rf "$DEV_DIR/now"; ( dev_scan & dev_scan & wait ); is "two looks at once count once" "$(grep -c . "$EV")" 2
-is "no lock left behind" "$(ls -d "$DEV_DIR/lock" 2>/dev/null)" ""
+is "no lock left behind" "$(ls -d "$DEV_DIR/busy" 2>/dev/null)" ""
 echo b9 > "$PROC/sys/kernel/random/boot_id"; dev_scan; is "counted again after a restart" "$(grep -c . "$EV")" 4
 echo b10 > "$PROC/sys/kernel/random/boot_id"; dev_scan; is "trace text kept only twice" "$(grep -c 'insert_hot_thread' "$TR")" 2
 BC=0; rm -rf "$DEV_DIR/now"; dev_scan; dev_sample

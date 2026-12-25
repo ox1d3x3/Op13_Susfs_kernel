@@ -50,13 +50,15 @@ dev_booted() { [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ]; }
 #   traces: the text itself, at most twice per distinct problem, module lists removed
 # The recorder and the WebUI can look at the same moment: one at a time, or a
 # problem would be counted twice. A lock left by a killed scan expires.
+# The shell itself creates the lock (noclobber), because some mkdir commands report
+# success to both sides when two run at once.
 dev_scan() {
   mkdir -p "$DEV_DIR"
-  [ -n "$(find "$DEV_DIR/lock" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$DEV_DIR/lock" 2>/dev/null
+  [ -n "$(find "$DEV_DIR/busy" -mmin +1 2>/dev/null)" ] && rm -f "$DEV_DIR/busy"
   _w=0
-  until mkdir "$DEV_DIR/lock" 2>/dev/null; do _w=$((_w+1)); [ "$_w" -gt 5 ] && return 0; sleep 1; done
+  until ( set -C; echo $$ > "$DEV_DIR/busy" ) 2>/dev/null; do _w=$((_w+1)); [ "$_w" -gt 5 ] && return 0; sleep 1; done
   _dev_scan
-  rmdir "$DEV_DIR/lock" 2>/dev/null
+  rm -f "$DEV_DIR/busy"
   return 0
 }
 _dev_scan() {
