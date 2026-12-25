@@ -13,7 +13,7 @@ env:
   CCTV18_TOOLCHAIN_RELEASE: LLVM-Clang18-r510928
   OX_CLANG_SHA256: "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
   OX_BUILD_TOOLS_SHA256: "9a1a48cdbaababdfbbec9bee06198c60eb12369188b0f24428fb790c488d00ec"
-  CCACHE_DIR: ${{ github.workspace }}/.ccache_op13_sukisu_cctv18
+  CCACHE_DIR: ${{ github.workspace }}/.ccache_op13
   # v115 pins (reproducible build).
   # Single version label for file names, banner, artifact and summary.
   OX_VERSION: "v121"
@@ -26,7 +26,7 @@ env:
   OX_ROOT_CREDIT: "@SukiSU-Nova"
   SUKISU_SETUP_REF: "4bec532dd447e2852aa8932afa768255350c103a"
   AK3_REF: "020dfeccf9d7e962a48400fc94d3e451df92eead"
-  CCACHE_MAXSIZE: 8G
+  CCACHE_MAXSIZE: 2G
 
 on:
   workflow_dispatch:
@@ -182,9 +182,7 @@ jobs:
       contents: read
       actions: read
     env:
-      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_NOHASHDIR: "true"
-      CCACHE_HARDLINK: "true"
 
     steps:
       - name: "Runner disk preflight"
@@ -238,15 +236,18 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           echo "CCACHE_DIR=$CCACHE_DIR" >> "$GITHUB_ENV"
 
+      # GitHub only shares a cache with later runs of the same branch, and from main with
+      # every branch. So: build on main once after a release, and reuse one work branch.
+      # Every run saves under its own key (keys cannot be overwritten); the newest wins.
       - name: "Restore ccache"
-        uses: actions/cache@v5
+        if: inputs.clean_ccache != true
+        uses: actions/cache/restore@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-op13-sukisu-ultra-cctv18-${{ inputs.SUSFS }}-${{ inputs.sukisu_ref }}-${{ inputs.hook_mode }}-${{ github.ref_name }}
+          key: ccache-op13-nova-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-${{ runner.os }}-op13-sukisu-ultra-cctv18-${{ inputs.SUSFS }}-${{ inputs.sukisu_ref }}-
-            ccache-${{ runner.os }}-op13-sukisu-ultra-cctv18-
-
+            ccache-op13-nova-
+            ccache-op13-
 
       - name: "Install build dependencies"
         shell: bash
@@ -1505,7 +1506,8 @@ jobs:
           export CCACHE_DIR="$CCACHE_DIR"
           export CCACHE_BASEDIR="$GITHUB_WORKSPACE/kernel_workspace"
           export CCACHE_NOHASHDIR=true
-          export CCACHE_COMPILERCHECK=none
+          # A changed toolchain must never reuse old objects.
+          export CCACHE_COMPILERCHECK="string:$OX_CLANG_SHA256"
           export KBUILD_BUILD_USER="${{ inputs.BUILD_USER }}"
           export KBUILD_BUILD_HOST="${{ inputs.BUILD_HOST }}"
           if [ "${{ inputs.BUILD_TIME }}" = "F" ]; then
@@ -1519,6 +1521,7 @@ jobs:
             MAKE_ARGS+=(CLANG_AUTOFDO_PROFILE="$PWD/android/gki/aarch64/afdo/kernel.afdo")
           fi
           echo "==> Building Image"
+          started="$(date +%s)"
           # ---- v115: deterministic driver version (SukiSU Nova) ----
           # The driver Makefile computes KSU_VERSION = VERSION_BASE + LOCAL_COUNT -
           # VERSION_OFFSET, where LOCAL_COUNT is a LIVE api.github.com commit count of
@@ -1593,7 +1596,18 @@ jobs:
           fi
           echo "UTS_RELEASE=$uts" | tee "$GITHUB_WORKSPACE/_ox_debug/uts.txt"
           echo "uts=$uts" >> "$GITHUB_OUTPUT"
+          echo "secs=$(( $(date +%s) - started ))" >> "$GITHUB_OUTPUT"
+          echo "code=$(python3 "$GITHUB_WORKSPACE/scripts/code_fingerprint.py" out/vmlinux.o | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "hits=$(ccache --print-stats | awk '/^(direct|preprocessed)_cache_hit/{h+=$2} /^cache_miss/{m=$2} END{if(h+m) printf "%d", 100*h/(h+m); else print 0}')" >> "$GITHUB_OUTPUT"
           ccache -s | tee "$GITHUB_WORKSPACE/_ox_debug/ccache-final.txt" || true
+
+      # Saved even when a later step fails, so the next try is quick.
+      - name: "Save ccache"
+        if: always() && steps.build.outcome != 'skipped' && steps.build.outcome != 'cancelled'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-op13-nova-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: "Package AnyKernel3 (single zip, banner, no breakage)"
         shell: bash
@@ -1961,3 +1975,5 @@ jobs:
           echo "✅ OP13 SukiSU Nova + CCTV18-only SUSFS inline stock-like daily-driver build completed."
           echo "✅ Fixed AnyKernel3 boot partition detection: BLOCK=boot, IS_SLOT_DEVICE=auto, SLOT_SELECT=active."
           echo "✅ No WildKernels/TheWildJames SUSFS patch tree was used."
+          zip="$(ls artifacts/AK3_OP13_SukiSUNova_CCTV18_inline_stocklike_${{ env.OX_VERSION }}_*_FLASH_THIS.zip | head -1)"
+          echo "::notice title=Build::SukiSU Nova $OX_VERSION | ${zip##*/} | sha256 $(sha256sum "$zip" | cut -d' ' -f1) | code ${{ steps.build.outputs.code }} | compile+link ${{ steps.build.outputs.secs }}s | cache hits ${{ steps.build.outputs.hits }}%"
